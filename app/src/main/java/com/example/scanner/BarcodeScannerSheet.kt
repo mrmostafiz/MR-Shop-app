@@ -491,8 +491,12 @@ fun BarcodeScannerDialog(
                         if (hasCameraPermission) {
                             IconButton(
                                 onClick = {
-                                    torchEnabled = !torchEnabled
-                                    boundCamera?.cameraControl?.enableTorch(torchEnabled)
+                                    val cam = boundCamera
+                                    if (cam != null && cam.cameraInfo.hasFlashUnit()) {
+                                        val next = !torchEnabled
+                                        runCatching { cam.cameraControl.enableTorch(next) }
+                                            .onSuccess { torchEnabled = next }
+                                    }
                                 },
                                 modifier = Modifier.testTag("scanner_flash_button")
                             ) {
@@ -604,6 +608,8 @@ fun BarcodeScannerDialog(
                         DisposableEffect(lifecycleOwner) {
                             onDispose {
                                 isDisposed.set(true)
+                                torchEnabled = false
+                                scannedSingleFlag.set(false)
                                 runCatching { boundCamera?.cameraControl?.enableTorch(false) }
                                 runCatching { cameraProviderRef?.unbindAll() }
                                 runCatching { barcodeScanner.close() }
@@ -679,18 +685,22 @@ fun BarcodeScannerDialog(
                                             try {
                                                 if (isDisposed.get()) return@setAnalyzer
                                                 val mediaImage = imageProxy.image
-                                                if (mediaImage != null && (currentContinuousMode || !scannedSingleFlag.get())) {
+                                                if (mediaImage != null && !isDisposed.get() && (currentContinuousMode || !scannedSingleFlag.get())) {
                                                     val inputImage = InputImage.fromMediaImage(
                                                         mediaImage,
                                                         imageProxy.imageInfo.rotationDegrees
                                                     )
-                                                    val mlBarcodes = runCatching {
-                                                        Tasks.await(
-                                                            barcodeScanner.process(inputImage),
-                                                            1200,
-                                                            TimeUnit.MILLISECONDS
-                                                        )
-                                                    }.getOrNull().orEmpty()
+                                                    val mlBarcodes = if (!isDisposed.get()) {
+                                                        runCatching {
+                                                            Tasks.await(
+                                                                barcodeScanner.process(inputImage),
+                                                                1200,
+                                                                TimeUnit.MILLISECONDS
+                                                            )
+                                                        }.getOrNull().orEmpty()
+                                                    } else {
+                                                        emptyList()
+                                                    }
 
                                                     val mlCandidates = sortAndExtractBarcodeCandidates(
                                                         mlBarcodes,

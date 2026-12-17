@@ -12,7 +12,7 @@ export function getWebPlatform(): 'DESKTOP' | 'WEB' {
 }
 
 export function getWebAppVersion(): string {
-  return isDesktopRuntime() ? '1.9.8-desktop' : '1.9.8-web';
+  return isDesktopRuntime() ? '1.9.9-desktop' : '1.9.9-web';
 }
 
 export function getDefaultWebDeviceName(): string {

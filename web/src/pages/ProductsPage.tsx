@@ -131,6 +131,10 @@ export function ProductsPage({ state, currentAccount, t, onSaveProduct, onDelete
     const parsedMinAlert = form.minStockAlert.trim() === '' ? Number.NaN : Number(form.minStockAlert);
     const effectiveMinAlert =
       Number.isFinite(parsedMinAlert) && parsedMinAlert >= 1 ? Math.trunc(parsedMinAlert) : shopDefault;
+    const finZero = (raw: string) => {
+      const n = Number(raw);
+      return Number.isFinite(n) && n >= 0 ? n : 0;
+    };
     onSaveProduct({
       uuid: form.uuid || undefined,
       name: form.name.trim(),
@@ -139,10 +143,10 @@ export function ProductsPage({ state, currentAccount, t, onSaveProduct, onDelete
       category: form.category.trim() || 'Electronics',
       brand: form.brand.trim(),
       modelNumber: form.modelNumber.trim(),
-      purchasePrice: Number(form.purchasePrice) || 0,
-      sellingPrice: Number(form.sellingPrice) || 0,
-      wholesalePrice: Number(form.wholesalePrice) || 0,
-      currentStock: Math.max(0, Math.trunc(Number(form.currentStock) || 0)),
+      purchasePrice: finZero(form.purchasePrice),
+      sellingPrice: finZero(form.sellingPrice),
+      wholesalePrice: finZero(form.wholesalePrice),
+      currentStock: Math.max(0, Math.trunc(finZero(form.currentStock))),
       minStockAlert: effectiveMinAlert,
       supplierName: form.supplierName.trim(),
       warrantyPeriod: form.warrantyPeriod.trim(),

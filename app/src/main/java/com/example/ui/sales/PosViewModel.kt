@@ -35,17 +35,21 @@ data class PosUiState(
     val completedSale: SaleEntity? = null,
     val completedSaleItems: List<SaleItemEntity> = emptyList()
 ) {
-    val subtotal: Double get() = cart.sumOf { it.lineTotal }
-    val discountAmount: Double get() = (discountText.toDoubleOrNull() ?: 0.0).coerceIn(0.0, subtotal)
+    private fun parseFiniteDouble(raw: String): Double =
+        raw.trim().toDoubleOrNull()?.takeIf { it.isFinite() } ?: 0.0
+
+    val subtotal: Double get() = cart.sumOf { it.lineTotal }.takeIf { it.isFinite() } ?: 0.0
+    val discountAmount: Double
+        get() = parseFiniteDouble(discountText).coerceIn(0.0, subtotal.coerceAtLeast(0.0))
     val grandTotal: Double get() = (subtotal - discountAmount).coerceAtLeast(0.0)
     val effectivePaid: Double
         get() = when (paymentMode) {
             "FULL" -> grandTotal
             "DUE" -> 0.0
-            else -> (paidAmountText.toDoubleOrNull() ?: 0.0).coerceIn(0.0, grandTotal)
+            else -> parseFiniteDouble(paidAmountText).coerceIn(0.0, grandTotal.coerceAtLeast(0.0))
         }
     val dueAmount: Double get() = (grandTotal - effectivePaid).coerceAtLeast(0.0)
-    val totalPurchaseCost: Double get() = cart.sumOf { it.lineCost }
+    val totalPurchaseCost: Double get() = cart.sumOf { it.lineCost }.takeIf { it.isFinite() } ?: 0.0
     val estimatedGrossProfit: Double get() = grandTotal - totalPurchaseCost
 }
 

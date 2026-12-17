@@ -73,7 +73,8 @@ export function StockPage({
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     const targetUuid = selectedUuid || activeProducts[0]?.uuid;
-    const count = Number(qty) || 0;
+    const rawCount = Number(qty);
+    const count = Number.isFinite(rawCount) ? Math.trunc(rawCount) : 0;
     if (!targetUuid || count === 0) return;
     onAdjustStock(targetUuid, movementType, count, notes);
     setQty('1');

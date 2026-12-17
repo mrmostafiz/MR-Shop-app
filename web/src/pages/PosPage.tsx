@@ -129,9 +129,14 @@ export function PosPage({ state, currentAccount, t, onSetInvoiceLanguage, onComp
   }, [customerUuid, savedCustomers]);
 
   const subtotal = cart.reduce((sum, item) => sum + item.unitPrice * item.quantity, 0);
-  const discount = Math.max(0, Math.min(subtotal, Number(discountInput) || 0));
+  const rawDiscount = Number(discountInput);
+  const discount = Math.max(0, Math.min(subtotal, Number.isFinite(rawDiscount) ? rawDiscount : 0));
   const grandTotal = Math.max(0, subtotal - discount);
-  const paidAmount = paidInput === '' ? grandTotal : Math.max(0, Math.min(grandTotal, Number(paidInput) || 0));
+  const rawPaid = Number(paidInput);
+  const paidAmount =
+    paidInput === ''
+      ? grandTotal
+      : Math.max(0, Math.min(grandTotal, Number.isFinite(rawPaid) ? rawPaid : 0));
   const dueAmount = Math.max(0, grandTotal - paidAmount);
 
   function addToCartChecked(prod: Product): { ok: boolean; text: string } {

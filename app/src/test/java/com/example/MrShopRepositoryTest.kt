@@ -190,4 +190,146 @@ class MrShopRepositoryTest {
         val after = db.productDao().findById(product.id)!!
         assertEquals("INACTIVE", after.status)
     }
+
+    @Test
+    fun `v1_9_9 PosUiState handles NaN, Infinity, and bad numeric input without throwing`() {
+        val state = com.example.ui.sales.PosUiState(
+            cart = listOf(
+                PosCartItem(
+                    product = ProductEntity(name = "Fan", sellingPrice = 1000.0, purchasePrice = 700.0, currentStock = 5),
+                    quantity = 1
+                )
+            ),
+            discountText = "Infinity",
+            paidAmountText = "NaN",
+            paymentMode = "PARTIAL"
+        )
+        assertEquals(0.0, state.discountAmount, 0.01)
+        assertEquals(1000.0, state.grandTotal, 0.01)
+        assertEquals(0.0, state.effectivePaid, 0.01)
+        assertEquals(1000.0, state.dueAmount, 0.01)
+    }
+
+    @Test
+    fun `v1_9_9 collectCustomerDueAtomic caps overpayment at totalDue and emits unique alerts`() = runTest {
+        repository.ensureSeeded()
+        val admin = (repository.login("admin", "ChangeMe123!") as AuthResult.Success).user
+        val customer = repository.saveCustomer(
+            actor = admin,
+            customer = CustomerEntity(name = "Karim Store", totalPurchase = 1000.0, totalPaid = 500.0, totalDue = 500.0)
+        ).getOrThrow()
+
+        // First collect 200 (partial)
+        repository.collectCustomerDueAtomic(admin, customer.id, 200.0, PaymentMethodType.CASH, "", "p1").getOrThrow()
+        // Second immediate collect 1000 -> should cap to remaining 300 due
+        repository.collectCustomerDueAtomic(admin, customer.id, 1000.0, PaymentMethodType.CASH, "", "p2").getOrThrow()
+
+        val updatedCust = db.customerDao().findById(customer.id)!!
+        assertEquals(0.0, updatedCust.totalDue, 0.01)
+        assertEquals(1000.0, updatedCust.totalPaid, 0.01)
+
+        val alerts = db.appAlertDao().observeAll().first().filter { it.alertKey.startsWith("due_pay_") }
+        assertEquals(2, alerts.size)
+        assertEquals(200.0 + 300.0, db.cashBookDao().getAll().sumOf { it.amount }, 0.01)
+    }
+
+    @Test
+    fun `v1_9_9 processSaleReturnAtomic caps discounted refund, blocks double return, and syncs customerUuid ledger`() = runTest {
+        repository.ensureSeeded()
+        val admin = (repository.login("admin", "ChangeMe123!") as AuthResult.Success).user
+        val product = repository.saveProduct(
+            actor = admin,
+            product = ProductEntity(name = "Blender", purchasePrice = 1200.0, sellingPrice = 2000.0, currentStock = 4)
+        ).getOrThrow()
+        val customer = repository.saveCustomer(
+            actor = admin,
+            customer = CustomerEntity(name = "Nasir", phone = "01800000000")
+        ).getOrThrow()
+
+        // Sale with 500 discount -> grandTotal 1500
+        val sale = repository.createSaleAtomic(
+            actor = admin,
+            cartItems = listOf(PosCartItem(product = product, quantity = 1)),
+            invoiceDiscount = 500.0,
+            paidAmount = 1000.0,
+            paymentMethod = PaymentMethodType.CASH,
+            customPaymentMethod = "",
+            selectedCustomer = customer,
+            manualCustomerName = "",
+            manualCustomerPhone = "",
+            notes = ""
+        ).getOrThrow()
+
+        // Simulate synced sale where customerId is null and only customerUuid is populated
+        val detachedSale = sale.copy(customerId = null)
+        db.saleDao().upsertSale(detachedSale)
+        val item = db.saleDao().getItemsForSale(sale.id).first()
+
+        repository.processSaleReturnAtomic(admin, detachedSale, item, 1).getOrThrow()
+        val afterSale = db.saleDao().findSaleByUuid(sale.uuid)!!
+        assertEquals(0.0, afterSale.grandTotal, 0.01)
+        assertEquals(0.0, afterSale.dueAmount, 0.01)
+        assertEquals(0.0, afterSale.paidAmount, 0.01)
+
+        val afterCust = db.customerDao().findByUuid(customer.uuid)!!
+        assertEquals(0.0, afterCust.totalDue, 0.01)
+        assertEquals(0.0, afterCust.totalPurchase, 0.01)
+
+        // Second return on stale snapshot must be rejected
+        val secondAttempt = repository.processSaleReturnAtomic(admin, detachedSale, item, 1)
+        assertTrue(secondAttempt.isFailure)
+    }
+
+    @Test
+    fun `v1_9_9 BackupHelper inspect and restore handle Web data wrapper, nested sale items, and tally recalculation`() = runTest {
+        val webBackupJson = """
+            {
+              "schemaVersion": 2,
+              "exportedAt": 1700000000000,
+              "source": "MR_SHOP_WEB",
+              "data": {
+                "products": [
+                  { "uuid": "p-web-1", "name": "Iron", "purchasePrice": 600, "sellingPrice": 900, "currentStock": 3 }
+                ],
+                "sales": [
+                  {
+                    "uuid": "s-web-1",
+                    "invoiceNumber": "INV-WEB-01",
+                    "customerName": "Walk-in",
+                    "subtotal": 900,
+                    "grandTotal": 900,
+                    "paidAmount": 900,
+                    "items": [
+                      { "uuid": "si-web-1", "saleUuid": "s-web-1", "productUuid": "p-web-1", "productName": "Iron", "quantity": 1, "unitPrice": 900, "purchasePrice": 600, "lineTotal": 900, "lineProfit": 300 }
+                    ]
+                  }
+                ],
+                "cashBook": [
+                  { "uuid": "cb-web-1", "entryType": "CASH_IN", "sourceType": "SALE", "referenceUuid": "s-web-1", "description": "Sale", "amount": 900, "balanceAfter": 900 }
+                ],
+                "tallyPersons": [
+                  { "uuid": "tp-web-1", "name": "Mamun", "totalGiven": 0, "totalReceived": 0, "netBalance": 0 }
+                ],
+                "tallyEntries": [
+                  { "uuid": "te-web-1", "personUuid": "tp-web-1", "personName": "Mamun", "entryType": "GIVEN", "amount": 1500, "purpose": "Baki", "entryDate": 1700000001000 }
+                ]
+              }
+            }
+        """.trimIndent()
+
+        val inspection = com.example.utils.BackupHelper.inspectBackupForRestore(db, webBackupJson).getOrThrow()
+        assertEquals(1, inspection.productsCount)
+        assertEquals(1, inspection.salesCount)
+        assertEquals(1, inspection.tallyPersonsCount)
+
+        com.example.utils.BackupHelper.restoreFromJson(db, webBackupJson).getOrThrow()
+        val restoredSale = db.saleDao().findSaleByUuid("s-web-1")!!
+        val restoredItems = db.saleDao().getItemsForSale(restoredSale.id)
+        assertEquals(1, restoredItems.size)
+        assertEquals(1, db.cashBookDao().getAll().size)
+
+        val tp = db.tallyPersonDao().findByUuid("tp-web-1")!!
+        assertEquals(1500.0, tp.totalGiven, 0.01)
+        assertEquals(1500.0, tp.netBalance, 0.01)
+    }
 }

@@ -253,3 +253,194 @@ test('v1.9.8 getLastOneMonthRange clamps month-end dates without overflowing int
   assert.equal(start.getMonth(), 1); // February
   assert.equal(start.getDate(), 28);
 });
+
+import { parsePlainBackupJson } from '../src/utils/backup.ts';
+import { mergeCloudDocsIntoState } from '../src/sync/cloudMerge.ts';
+
+test('v1.9.9 parsePlainBackupJson attaches Android top-level saleItems, cashBookEntries, and recalculates tally balances', () => {
+  const androidBackup = JSON.stringify({
+    exportedAt: 1700000000000,
+    products: [],
+    sales: [
+      {
+        uuid: 'sale-and-1',
+        invoiceNumber: 'INV-A1',
+        customerName: 'Karim',
+        subtotal: 2000,
+        discountAmount: 0,
+        grandTotal: 2000,
+        paidAmount: 2000,
+        dueAmount: 0,
+        totalPurchaseCost: 1500,
+        grossProfit: 500,
+        paymentMethod: 'CASH',
+        saleDate: 1700000000000,
+      },
+    ],
+    saleItems: [
+      {
+        uuid: 'si-and-1',
+        saleUuid: 'sale-and-1',
+        productUuid: 'p-1',
+        productName: 'Fan',
+        quantity: 2,
+        returnedQuantity: 1,
+        unitPrice: 1000,
+        purchasePrice: 750,
+        lineTotal: 2000,
+        lineProfit: 500,
+      },
+    ],
+    cashBookEntries: [
+      {
+        uuid: 'cb-1',
+        entryType: 'CASH_IN',
+        sourceType: 'SALE',
+        referenceUuid: 'sale-and-1',
+        description: 'Sale',
+        amount: 2000,
+        balanceAfter: 2000,
+        entryDate: 1700000000000,
+      },
+    ],
+    tallyPersons: [{ uuid: 'tp-1', name: 'Sadek', totalGiven: 0, totalReceived: 0, netBalance: 0 }],
+    tallyEntries: [
+      { uuid: 'te-1', personUuid: 'tp-1', personName: 'Sadek', entryType: 'GIVEN', amount: 800, entryDate: 1700000000100 },
+      { uuid: 'te-2', personUuid: 'tp-1', personName: 'Sadek', entryType: 'RECEIVED', amount: 300, entryDate: 1700000000200 },
+    ],
+    settings: {
+      shopName: 'MR Shop BD',
+      shopLogoUri: 'data:image/png;base64,AAA=',
+    },
+  });
+
+  const restored = parsePlainBackupJson(androidBackup);
+  assert.equal(restored.sales?.length, 1);
+  assert.equal(restored.sales?.[0].items.length, 1);
+  assert.equal(restored.sales?.[0].items[0].returnedQuantity, 1);
+  assert.equal(restored.cashBook?.length, 1);
+  assert.equal(restored.tallyPersons?.[0].netBalance, 500);
+  assert.equal(restored.settings?.shopLogoData, 'data:image/png;base64,AAA=');
+});
+
+test('v1.9.9 mergeCloudDocsIntoState updates returnedQuantity on existing SALE_ITEMS and blocks NaN/Infinity numbers', () => {
+  const baseState = {
+    products: [
+      {
+        uuid: 'p1',
+        name: 'Charger',
+        sku: '',
+        barcode: '',
+        category: '',
+        brand: '',
+        modelNumber: '',
+        purchasePrice: 300,
+        sellingPrice: 500,
+        wholesalePrice: 450,
+        currentStock: 5,
+        minStockAlert: 2,
+        supplierName: '',
+        warrantyPeriod: '',
+        status: 'ACTIVE',
+        createdAt: 1000,
+        updatedAt: 1000,
+        syncStatus: 'SYNCED',
+      },
+    ],
+    customers: [],
+    suppliers: [],
+    sales: [
+      {
+        uuid: 's1',
+        invoiceNumber: 'INV-1',
+        customerUuid: '',
+        customerName: 'Walk-in',
+        customerPhone: '',
+        subtotal: 500,
+        discountAmount: 0,
+        grandTotal: 500,
+        paidAmount: 500,
+        dueAmount: 0,
+        totalPurchaseCost: 300,
+        grossProfit: 200,
+        paymentMethod: 'CASH',
+        customPaymentMethod: '',
+        notes: '',
+        userId: 'Owner',
+        saleDate: 1000,
+        createdAt: 1000,
+        updatedAt: 1000,
+        items: [
+          {
+            uuid: 'si1',
+            saleUuid: 's1',
+            productUuid: 'p1',
+            productName: 'Charger',
+            sku: '',
+            quantity: 2,
+            returnedQuantity: 0,
+            unitPrice: 250,
+            purchasePrice: 150,
+            discount: 0,
+            lineTotal: 500,
+            lineProfit: 200,
+            warrantyPeriod: '',
+            serialOrImei: '',
+          },
+        ],
+        syncStatus: 'SYNCED',
+      },
+    ],
+    payments: [],
+    expenses: [],
+    stockMovements: [],
+    cashBook: [],
+    tallyPersons: [],
+    tallyEntries: [],
+    accounts: [],
+    syncQueue: [],
+    settings: { shopName: 'MR Shop', settingsUpdatedAt: 1000 },
+  };
+
+  const { appliedCount, merged } = mergeCloudDocsIntoState(
+    baseState,
+    [
+      {
+        id: 'si1',
+        data: {
+          entityType: 'SALE_ITEMS',
+          entityUuid: 'si1',
+          operation: 'UPSERT',
+          sourceDevice: 'Android_phone',
+          updatedAt: { toMillis: () => 5000 },
+          payloadSummary: JSON.stringify({
+            uuid: 'si1',
+            saleUuid: 's1',
+            returnedQuantity: 1,
+          }),
+        },
+      },
+      {
+        id: 'p1',
+        data: {
+          entityType: 'PRODUCTS',
+          entityUuid: 'p1',
+          operation: 'UPSERT',
+          sourceDevice: 'Android_phone',
+          updatedAt: { toMillis: () => 5000 },
+          payloadSummary: JSON.stringify({
+            uuid: 'p1',
+            name: 'Charger Pro',
+            sellingPrice: 'Infinity',
+            updatedAt: 5000,
+          }),
+        },
+      },
+    ],
+    'Owner'
+  );
+
+  assert.equal(appliedCount, 2);
+  assert.equal(merged.sales[0].items[0].returnedQuantity, 1);
+  assert.equal(merged.products[0].sellingPrice, 500);
+});

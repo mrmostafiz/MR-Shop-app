@@ -300,7 +300,7 @@ class MainViewModel(val repository: ShopRepository) : ViewModel() {
                     userEmail = fbUser.email,
                     userName = fbUser.displayName.ifBlank { fbUser.email.substringBefore("@") },
                     role = roleName,
-                    appVersion = "1.9.8",
+                    appVersion = "1.9.9",
                     customDeviceName = snap.cloudDeviceName
                 )
                 val needsSync = repository.db.syncQueueDao().countUnsyncedTotal() > 0 ||
@@ -690,7 +690,7 @@ class MainViewModel(val repository: ShopRepository) : ViewModel() {
         val snap = repository.prefs.getSnapshot()
         val res = repository.cloudAccess.resolveGoogleShopMembership(
             localShopName = snap.shopName,
-            appVersion = "1.9.8",
+            appVersion = "1.9.9",
             preferOwnShop = preferOwnShop,
             customDeviceName = snap.cloudDeviceName
         )
@@ -1290,7 +1290,7 @@ class MainViewModel(val repository: ShopRepository) : ViewModel() {
                         userEmail = user.email,
                         userName = user.displayName.ifBlank { snap.ownerName },
                         role = UserRole.ADMINISTRATOR.name,
-                        appVersion = "1.9.8",
+                        appVersion = "1.9.9",
                         customDeviceName = snap.cloudDeviceName
                     )
                     repository.prefs.setCloudShopSession(

@@ -702,11 +702,12 @@ object BackupHelper {
         keyFingerprint: String = ""
     ): Result<BackupInspection> {
         return runCatching {
-            val root = JSONObject(jsonString)
+            val rawRoot = JSONObject(jsonString)
+            val root = rawRoot.optJSONObject("data") ?: rawRoot
             require(root.has("products") && root.has("sales")) {
                 "Incomplete or corrupted backup payload: missing core tables."
             }
-            val exportedAt = root.optLong("exportedAt", 0L)
+            val exportedAt = rawRoot.optLong("exportedAt", root.optLong("exportedAt", 0L))
             val pCount = root.optJSONArray("products")?.length() ?: 0
             val sCount = root.optJSONArray("sales")?.length() ?: 0
             val cCount = root.optJSONArray("customers")?.length() ?: 0
@@ -715,7 +716,7 @@ object BackupHelper {
             val payCount = root.optJSONArray("payments")?.length() ?: 0
             val siCount = root.optJSONArray("saleItems")?.length() ?: 0
             val stCount = root.optJSONArray("stockMovements")?.length() ?: 0
-            val cbCount = root.optJSONArray("cashBookEntries")?.length() ?: 0
+            val cbCount = (root.optJSONArray("cashBookEntries") ?: root.optJSONArray("cashBook"))?.length() ?: 0
             val tpCount = root.optJSONArray("tallyPersons")?.length() ?: 0
             val teCount = root.optJSONArray("tallyEntries")?.length() ?: 0
             val totalRecords = pCount + sCount + cCount + supCount + eCount + payCount + siCount + stCount + cbCount + tpCount + teCount
@@ -754,46 +755,56 @@ object BackupHelper {
         return SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256").generateSecret(spec).encoded
     }
 
+    private fun JSONObject.optSafeString(key: String, fallback: String = ""): String =
+        if (isNull(key)) fallback else optString(key, fallback)
+
+    private fun JSONObject.optFiniteDouble(key: String, fallback: Double = 0.0): Double {
+        val v = optDouble(key, fallback)
+        return if (v.isFinite()) v else fallback
+    }
+
     suspend fun restoreFromJson(db: MrShopDatabase, jsonString: String): Result<Int> {
         return runCatching {
-            val root = JSONObject(jsonString)
+            val rawRoot = JSONObject(jsonString)
+            val root = rawRoot.optJSONObject("data") ?: rawRoot
             require(root.has("products") && root.has("sales")) {
                 "Corrupted backup file: missing required business tables. Existing database preserved."
             }
             var restoredCount = 0
             db.withTransaction {
+                val now = System.currentTimeMillis()
                 val existingProducts = db.productDao().getAll().associateBy { it.uuid }
                 val productUuidToId = mutableMapOf<String, Long>()
                 val pArr = root.optJSONArray("products") ?: JSONArray()
                 for (i in 0 until pArr.length()) {
-                    val o = pArr.getJSONObject(i)
-                    val uuid = o.optString("uuid").ifBlank { UUID.randomUUID().toString() }
+                    val o = pArr.optJSONObject(i) ?: continue
+                    val uuid = o.optSafeString("uuid").ifBlank { UUID.randomUUID().toString() }
                     val existing = existingProducts[uuid]
                     val id = db.productDao().upsert(
                         ProductEntity(
                             id = existing?.id ?: 0L,
                             uuid = uuid,
-                            name = o.getString("name"),
-                            sku = o.optString("sku"),
-                            barcode = o.optString("barcode"),
-                            category = o.optString("category"),
-                            brand = o.optString("brand"),
-                            modelNumber = o.optString("modelNumber"),
-                            purchasePrice = o.optDouble("purchasePrice", 0.0),
-                            sellingPrice = o.optDouble("sellingPrice", 0.0),
-                            wholesalePrice = o.optDouble("wholesalePrice", 0.0),
+                            name = o.optSafeString("name", existing?.name ?: "Product").ifBlank { "Product" },
+                            sku = o.optSafeString("sku"),
+                            barcode = o.optSafeString("barcode"),
+                            category = o.optSafeString("category"),
+                            brand = o.optSafeString("brand"),
+                            modelNumber = o.optSafeString("modelNumber"),
+                            purchasePrice = o.optFiniteDouble("purchasePrice", 0.0),
+                            sellingPrice = o.optFiniteDouble("sellingPrice", 0.0),
+                            wholesalePrice = o.optFiniteDouble("wholesalePrice", 0.0),
                             currentStock = o.optInt("currentStock", 0),
                             minStockAlert = o.optInt("minStockAlert", 5),
-                            imageUri = o.optString("imageUri"),
-                            description = o.optString("description"),
+                            imageUri = o.optSafeString("imageUri"),
+                            description = o.optSafeString("description"),
                             supplierId = if (o.isNull("supplierId")) null else o.optLong("supplierId"),
-                            supplierName = o.optString("supplierName"),
-                            warrantyPeriod = o.optString("warrantyPeriod"),
-                            serialOrImei = o.optString("serialOrImei"),
-                            status = o.optString("status", "ACTIVE"),
-                            createdAt = o.optLong("createdAt", System.currentTimeMillis()),
-                            updatedAt = o.optLong("updatedAt", System.currentTimeMillis()),
-                            syncStatus = o.optString("syncStatus", "SYNCED")
+                            supplierName = o.optSafeString("supplierName"),
+                            warrantyPeriod = o.optSafeString("warrantyPeriod"),
+                            serialOrImei = o.optSafeString("serialOrImei"),
+                            status = o.optSafeString("status", "ACTIVE").ifBlank { "ACTIVE" },
+                            createdAt = o.optLong("createdAt", now),
+                            updatedAt = o.optLong("updatedAt", now),
+                            syncStatus = o.optSafeString("syncStatus", "SYNCED").ifBlank { "SYNCED" }
                         )
                     )
                     productUuidToId[uuid] = existing?.id ?: id
@@ -804,24 +815,24 @@ object BackupHelper {
                 val customerUuidToId = mutableMapOf<String, Long>()
                 val cArr = root.optJSONArray("customers") ?: JSONArray()
                 for (i in 0 until cArr.length()) {
-                    val o = cArr.getJSONObject(i)
-                    val uuid = o.optString("uuid").ifBlank { UUID.randomUUID().toString() }
+                    val o = cArr.optJSONObject(i) ?: continue
+                    val uuid = o.optSafeString("uuid").ifBlank { UUID.randomUUID().toString() }
                     val existing = existingCustomers[uuid]
                     val id = db.customerDao().upsert(
                         CustomerEntity(
                             id = existing?.id ?: 0L,
                             uuid = uuid,
-                            name = o.getString("name"),
-                            phone = o.optString("phone"),
-                            address = o.optString("address"),
-                            totalPurchase = o.optDouble("totalPurchase", 0.0),
-                            totalPaid = o.optDouble("totalPaid", 0.0),
-                            totalDue = o.optDouble("totalDue", 0.0),
+                            name = o.optSafeString("name", existing?.name ?: "Customer").ifBlank { "Customer" },
+                            phone = o.optSafeString("phone"),
+                            address = o.optSafeString("address"),
+                            totalPurchase = o.optFiniteDouble("totalPurchase", 0.0),
+                            totalPaid = o.optFiniteDouble("totalPaid", 0.0),
+                            totalDue = o.optFiniteDouble("totalDue", 0.0),
                             isDefault = o.optBoolean("isDefault", false),
                             isActive = o.optBoolean("isActive", true),
-                            createdAt = o.optLong("createdAt", System.currentTimeMillis()),
-                            updatedAt = o.optLong("updatedAt", System.currentTimeMillis()),
-                            syncStatus = o.optString("syncStatus", "SYNCED")
+                            createdAt = o.optLong("createdAt", now),
+                            updatedAt = o.optLong("updatedAt", now),
+                            syncStatus = o.optSafeString("syncStatus", "SYNCED").ifBlank { "SYNCED" }
                         )
                     )
                     customerUuidToId[uuid] = existing?.id ?: id
@@ -831,23 +842,23 @@ object BackupHelper {
                 val existingSuppliers = db.supplierDao().getAll().associateBy { it.uuid }
                 val sArr = root.optJSONArray("suppliers") ?: JSONArray()
                 for (i in 0 until sArr.length()) {
-                    val o = sArr.getJSONObject(i)
-                    val uuid = o.optString("uuid").ifBlank { UUID.randomUUID().toString() }
+                    val o = sArr.optJSONObject(i) ?: continue
+                    val uuid = o.optSafeString("uuid").ifBlank { UUID.randomUUID().toString() }
                     val existing = existingSuppliers[uuid]
                     db.supplierDao().upsert(
                         SupplierEntity(
                             id = existing?.id ?: 0L,
                             uuid = uuid,
-                            name = o.getString("name"),
-                            phone = o.optString("phone"),
-                            address = o.optString("address"),
-                            companyName = o.optString("companyName"),
-                            totalPurchased = o.optDouble("totalPurchased", 0.0),
-                            totalPaid = o.optDouble("totalPaid", 0.0),
-                            totalDue = o.optDouble("totalDue", 0.0),
-                            createdAt = o.optLong("createdAt", System.currentTimeMillis()),
-                            updatedAt = o.optLong("updatedAt", System.currentTimeMillis()),
-                            syncStatus = o.optString("syncStatus", "SYNCED")
+                            name = o.optSafeString("name", existing?.name ?: "Supplier").ifBlank { "Supplier" },
+                            phone = o.optSafeString("phone"),
+                            address = o.optSafeString("address"),
+                            companyName = o.optSafeString("companyName"),
+                            totalPurchased = o.optFiniteDouble("totalPurchased", 0.0),
+                            totalPaid = o.optFiniteDouble("totalPaid", 0.0),
+                            totalDue = o.optFiniteDouble("totalDue", 0.0),
+                            createdAt = o.optLong("createdAt", now),
+                            updatedAt = o.optLong("updatedAt", now),
+                            syncStatus = o.optSafeString("syncStatus", "SYNCED").ifBlank { "SYNCED" }
                         )
                     )
                     restoredCount++
@@ -858,13 +869,15 @@ object BackupHelper {
                 val existingSalesByUuid = allExistingSales.associateBy { it.uuid }
                 val existingSalesByInvoice = allExistingSales.associateBy { it.invoiceNumber }
                 val saleUuidToId = mutableMapOf<String, Long>()
+                val saleUuidRemap = mutableMapOf<String, String>()
+                val nestedItemsByUuid = linkedMapOf<String, JSONObject>()
                 val salesArr = root.optJSONArray("sales") ?: JSONArray()
                 for (i in 0 until salesArr.length()) {
-                    val o = salesArr.getJSONObject(i)
-                    val uuid = o.optString("uuid").ifBlank { UUID.randomUUID().toString() }
-                    val invoiceNumber = o.getString("invoiceNumber")
+                    val o = salesArr.optJSONObject(i) ?: continue
+                    val uuid = o.optSafeString("uuid").ifBlank { UUID.randomUUID().toString() }
+                    val invoiceNumber = o.optSafeString("invoiceNumber").ifBlank { "INV-${uuid.take(8)}" }
                     val existing = existingSalesByUuid[uuid] ?: existingSalesByInvoice[invoiceNumber]
-                    val custUuid = o.optString("customerUuid")
+                    val custUuid = o.optSafeString("customerUuid")
                     val targetUuid = existing?.uuid ?: uuid
                     val id = db.saleDao().upsertSale(
                         SaleEntity(
@@ -873,40 +886,71 @@ object BackupHelper {
                             invoiceNumber = invoiceNumber,
                             customerId = customerUuidToId[custUuid] ?: existing?.customerId,
                             customerUuid = custUuid,
-                            customerName = o.getString("customerName"),
-                            customerPhone = o.optString("customerPhone"),
-                            subtotal = o.optDouble("subtotal", 0.0),
-                            discountAmount = o.optDouble("discountAmount", 0.0),
-                            grandTotal = o.optDouble("grandTotal", 0.0),
-                            paidAmount = o.optDouble("paidAmount", 0.0),
-                            dueAmount = o.optDouble("dueAmount", 0.0),
-                            totalPurchaseCost = o.optDouble("totalPurchaseCost", 0.0),
-                            grossProfit = o.optDouble("grossProfit", 0.0),
-                            paymentMethod = o.optString("paymentMethod", "CASH"),
-                            customPaymentMethod = o.optString("customPaymentMethod"),
-                            notes = o.optString("notes"),
-                            userId = o.optString("userId", "restore"),
-                            userName = o.optString("userName", "Admin"),
-                            saleDate = o.optLong("saleDate", System.currentTimeMillis()),
-                            createdAt = o.optLong("createdAt", System.currentTimeMillis()),
-                            updatedAt = o.optLong("updatedAt", System.currentTimeMillis()),
-                            syncStatus = o.optString("syncStatus", "SYNCED")
+                            customerName = o.optSafeString("customerName", "Walk-in").ifBlank { "Walk-in" },
+                            customerPhone = o.optSafeString("customerPhone"),
+                            subtotal = o.optFiniteDouble("subtotal", 0.0),
+                            discountAmount = o.optFiniteDouble("discountAmount", 0.0),
+                            grandTotal = o.optFiniteDouble("grandTotal", 0.0),
+                            paidAmount = o.optFiniteDouble("paidAmount", 0.0),
+                            dueAmount = o.optFiniteDouble("dueAmount", 0.0),
+                            totalPurchaseCost = o.optFiniteDouble("totalPurchaseCost", 0.0),
+                            grossProfit = o.optFiniteDouble("grossProfit", 0.0),
+                            paymentMethod = o.optSafeString("paymentMethod", "CASH").ifBlank { "CASH" },
+                            customPaymentMethod = o.optSafeString("customPaymentMethod"),
+                            notes = o.optSafeString("notes"),
+                            userId = o.optSafeString("userId", "restore").ifBlank { "restore" },
+                            userName = o.optSafeString("userName", "Admin").ifBlank { "Admin" },
+                            saleDate = o.optLong("saleDate", now),
+                            createdAt = o.optLong("createdAt", now),
+                            updatedAt = o.optLong("updatedAt", now),
+                            syncStatus = o.optSafeString("syncStatus", "SYNCED").ifBlank { "SYNCED" }
                         )
                     )
-                    saleUuidToId[uuid] = existing?.id ?: id
+                    val resolvedId = existing?.id ?: id
+                    saleUuidToId[uuid] = resolvedId
+                    saleUuidToId[targetUuid] = resolvedId
+                    saleUuidRemap[uuid] = targetUuid
+
+                    val nestedArr = o.optJSONArray("items")
+                    if (nestedArr != null) {
+                        for (j in 0 until nestedArr.length()) {
+                            val io = nestedArr.optJSONObject(j) ?: continue
+                            val itemUuid = io.optSafeString("uuid").ifBlank { "${targetUuid}_item_$j" }
+                            if (io.optSafeString("saleUuid").isBlank()) {
+                                io.put("saleUuid", targetUuid)
+                            }
+                            if (io.optSafeString("uuid").isBlank()) {
+                                io.put("uuid", itemUuid)
+                            }
+                            nestedItemsByUuid[itemUuid] = io
+                        }
+                    }
                     restoredCount++
                 }
 
                 val existingSaleItems = db.saleDao().getAllSaleItems().associateBy { it.uuid }
                 val siArr = root.optJSONArray("saleItems") ?: JSONArray()
-                val itemsToUpsert = mutableListOf<SaleItemEntity>()
+                val combinedSaleItemObjects = linkedMapOf<String, JSONObject>()
                 for (i in 0 until siArr.length()) {
-                    val o = siArr.getJSONObject(i)
-                    val uuid = o.optString("uuid").ifBlank { UUID.randomUUID().toString() }
+                    val o = siArr.optJSONObject(i) ?: continue
+                    val itemUuid = o.optSafeString("uuid").ifBlank { UUID.randomUUID().toString() }
+                    o.put("uuid", itemUuid)
+                    combinedSaleItemObjects[itemUuid] = o
+                }
+                for ((itemUuid, io) in nestedItemsByUuid) {
+                    combinedSaleItemObjects.putIfAbsent(itemUuid, io)
+                }
+
+                val itemsToUpsert = mutableListOf<SaleItemEntity>()
+                for ((uuid, o) in combinedSaleItemObjects) {
                     val existing = existingSaleItems[uuid]
-                    val saleUuid = o.optString("saleUuid")
-                    val prodUuid = o.optString("productUuid")
-                    val resolvedSaleId = saleUuidToId[saleUuid] ?: existing?.saleId ?: 0L
+                    val rawSaleUuid = o.optSafeString("saleUuid")
+                    val resolvedSaleUuid = saleUuidRemap[rawSaleUuid] ?: rawSaleUuid
+                    val prodUuid = o.optSafeString("productUuid")
+                    val resolvedSaleId = saleUuidToId[resolvedSaleUuid]
+                        ?: saleUuidToId[rawSaleUuid]
+                        ?: existing?.saleId
+                        ?: 0L
                     val resolvedProdId = productUuidToId[prodUuid] ?: existing?.productId ?: 0L
                     if (resolvedSaleId > 0L) {
                         itemsToUpsert.add(
@@ -914,19 +958,19 @@ object BackupHelper {
                                 id = existing?.id ?: 0L,
                                 uuid = uuid,
                                 saleId = resolvedSaleId,
-                                saleUuid = saleUuid,
+                                saleUuid = resolvedSaleUuid.ifBlank { existing?.saleUuid ?: "" },
                                 productId = resolvedProdId,
                                 productUuid = prodUuid,
-                                productName = o.getString("productName"),
-                                sku = o.optString("sku"),
+                                productName = o.optSafeString("productName", existing?.productName ?: "Product").ifBlank { "Product" },
+                                sku = o.optSafeString("sku"),
                                 quantity = o.optInt("quantity", 1),
-                                unitPrice = o.optDouble("unitPrice", 0.0),
-                                purchasePrice = o.optDouble("purchasePrice", 0.0),
-                                discount = o.optDouble("discount", 0.0),
-                                lineTotal = o.optDouble("lineTotal", 0.0),
-                                lineProfit = o.optDouble("lineProfit", 0.0),
-                                warrantyPeriod = o.optString("warrantyPeriod"),
-                                serialOrImei = o.optString("serialOrImei"),
+                                unitPrice = o.optFiniteDouble("unitPrice", 0.0),
+                                purchasePrice = o.optFiniteDouble("purchasePrice", 0.0),
+                                discount = o.optFiniteDouble("discount", 0.0),
+                                lineTotal = o.optFiniteDouble("lineTotal", 0.0),
+                                lineProfit = o.optFiniteDouble("lineProfit", 0.0),
+                                warrantyPeriod = o.optSafeString("warrantyPeriod"),
+                                serialOrImei = o.optSafeString("serialOrImei"),
                                 returnedQuantity = o.optInt("returnedQuantity", 0)
                             )
                         )
@@ -940,27 +984,29 @@ object BackupHelper {
                 val existingPayments = db.paymentDao().getAll().associateBy { it.uuid }
                 val payArr = root.optJSONArray("payments") ?: JSONArray()
                 for (i in 0 until payArr.length()) {
-                    val o = payArr.getJSONObject(i)
-                    val uuid = o.optString("uuid").ifBlank { UUID.randomUUID().toString() }
+                    val o = payArr.optJSONObject(i) ?: continue
+                    val uuid = o.optSafeString("uuid").ifBlank { UUID.randomUUID().toString() }
                     val existing = existingPayments[uuid]
+                    val rawRefUuid = o.optSafeString("referenceUuid")
+                    val resolvedRefUuid = saleUuidRemap[rawRefUuid] ?: rawRefUuid
                     db.paymentDao().upsert(
                         PaymentEntity(
                             id = existing?.id ?: 0L,
                             uuid = uuid,
-                            referenceType = o.optString("referenceType", "SALE"),
-                            referenceUuid = o.optString("referenceUuid"),
-                            partyType = o.optString("partyType", "CUSTOMER"),
+                            referenceType = o.optSafeString("referenceType", "SALE").ifBlank { "SALE" },
+                            referenceUuid = resolvedRefUuid,
+                            partyType = o.optSafeString("partyType", "CUSTOMER").ifBlank { "CUSTOMER" },
                             partyId = if (o.isNull("partyId")) null else o.optLong("partyId"),
-                            partyName = o.optString("partyName"),
-                            amount = o.optDouble("amount", 0.0),
-                            paymentMethod = o.optString("paymentMethod", "CASH"),
-                            customPaymentMethod = o.optString("customPaymentMethod"),
-                            direction = o.optString("direction", "IN"),
-                            notes = o.optString("notes"),
-                            userId = o.optString("userId", "restore"),
-                            paymentDate = o.optLong("paymentDate", System.currentTimeMillis()),
-                            createdAt = o.optLong("createdAt", System.currentTimeMillis()),
-                            syncStatus = o.optString("syncStatus", "SYNCED")
+                            partyName = o.optSafeString("partyName"),
+                            amount = o.optFiniteDouble("amount", 0.0),
+                            paymentMethod = o.optSafeString("paymentMethod", "CASH").ifBlank { "CASH" },
+                            customPaymentMethod = o.optSafeString("customPaymentMethod"),
+                            direction = o.optSafeString("direction", "IN").ifBlank { "IN" },
+                            notes = o.optSafeString("notes"),
+                            userId = o.optSafeString("userId", "restore").ifBlank { "restore" },
+                            paymentDate = o.optLong("paymentDate", now),
+                            createdAt = o.optLong("createdAt", now),
+                            syncStatus = o.optSafeString("syncStatus", "SYNCED").ifBlank { "SYNCED" }
                         )
                     )
                     restoredCount++
@@ -969,25 +1015,25 @@ object BackupHelper {
                 val existingExpenses = db.expenseDao().getAll().associateBy { it.uuid }
                 val eArr = root.optJSONArray("expenses") ?: JSONArray()
                 for (i in 0 until eArr.length()) {
-                    val o = eArr.getJSONObject(i)
-                    val uuid = o.optString("uuid").ifBlank { UUID.randomUUID().toString() }
+                    val o = eArr.optJSONObject(i) ?: continue
+                    val uuid = o.optSafeString("uuid").ifBlank { UUID.randomUUID().toString() }
                     val existing = existingExpenses[uuid]
                     db.expenseDao().upsert(
                         ExpenseEntity(
                             id = existing?.id ?: 0L,
                             uuid = uuid,
-                            title = o.getString("title"),
-                            category = o.optString("category"),
-                            amount = o.optDouble("amount", 0.0),
-                            expenseDate = o.optLong("expenseDate", System.currentTimeMillis()),
-                            paymentMethod = o.optString("paymentMethod", "CASH"),
-                            customPaymentMethod = o.optString("customPaymentMethod"),
-                            description = o.optString("description"),
-                            receiptImageUri = o.optString("receiptImageUri"),
-                            userId = o.optString("userId", "restore"),
-                            createdAt = o.optLong("createdAt", System.currentTimeMillis()),
-                            updatedAt = o.optLong("updatedAt", System.currentTimeMillis()),
-                            syncStatus = o.optString("syncStatus", "SYNCED")
+                            title = o.optSafeString("title", existing?.title ?: "Expense").ifBlank { "Expense" },
+                            category = o.optSafeString("category", "Other").ifBlank { "Other" },
+                            amount = o.optFiniteDouble("amount", 0.0),
+                            expenseDate = o.optLong("expenseDate", now),
+                            paymentMethod = o.optSafeString("paymentMethod", "CASH").ifBlank { "CASH" },
+                            customPaymentMethod = o.optSafeString("customPaymentMethod"),
+                            description = o.optSafeString("description"),
+                            receiptImageUri = o.optSafeString("receiptImageUri"),
+                            userId = o.optSafeString("userId", "restore").ifBlank { "restore" },
+                            createdAt = o.optLong("createdAt", now),
+                            updatedAt = o.optLong("updatedAt", now),
+                            syncStatus = o.optSafeString("syncStatus", "SYNCED").ifBlank { "SYNCED" }
                         )
                     )
                     restoredCount++
@@ -996,52 +1042,54 @@ object BackupHelper {
                 val existingMovements = db.stockMovementDao().getAll().associateBy { it.uuid }
                 val stArr = root.optJSONArray("stockMovements") ?: JSONArray()
                 for (i in 0 until stArr.length()) {
-                    val o = stArr.getJSONObject(i)
-                    val uuid = o.optString("uuid").ifBlank { UUID.randomUUID().toString() }
+                    val o = stArr.optJSONObject(i) ?: continue
+                    val uuid = o.optSafeString("uuid").ifBlank { UUID.randomUUID().toString() }
                     val existing = existingMovements[uuid]
-                    val prodUuid = o.optString("productUuid")
+                    val prodUuid = o.optSafeString("productUuid")
+                    val rawRefUuid = o.optSafeString("referenceUuid")
                     db.stockMovementDao().insert(
                         StockMovementEntity(
                             id = existing?.id ?: 0L,
                             uuid = uuid,
                             productId = productUuidToId[prodUuid] ?: existing?.productId ?: 0L,
                             productUuid = prodUuid,
-                            productName = o.optString("productName"),
-                            movementType = o.optString("movementType", "ADJUSTMENT"),
+                            productName = o.optSafeString("productName"),
+                            movementType = o.optSafeString("movementType", "ADJUSTMENT").ifBlank { "ADJUSTMENT" },
                             quantityDelta = o.optInt("quantityDelta", 0),
                             stockBefore = o.optInt("stockBefore", 0),
                             stockAfter = o.optInt("stockAfter", 0),
-                            unitCost = o.optDouble("unitCost", 0.0),
-                            referenceUuid = o.optString("referenceUuid"),
-                            notes = o.optString("notes"),
-                            userId = o.optString("userId", "restore"),
-                            createdAt = o.optLong("createdAt", System.currentTimeMillis()),
-                            syncStatus = o.optString("syncStatus", "SYNCED")
+                            unitCost = o.optFiniteDouble("unitCost", 0.0),
+                            referenceUuid = saleUuidRemap[rawRefUuid] ?: rawRefUuid,
+                            notes = o.optSafeString("notes"),
+                            userId = o.optSafeString("userId", "restore").ifBlank { "restore" },
+                            createdAt = o.optLong("createdAt", now),
+                            syncStatus = o.optSafeString("syncStatus", "SYNCED").ifBlank { "SYNCED" }
                         )
                     )
                     restoredCount++
                 }
 
                 val existingCash = db.cashBookDao().getAll().associateBy { it.uuid }
-                val cbArr = root.optJSONArray("cashBookEntries") ?: JSONArray()
+                val cbArr = root.optJSONArray("cashBookEntries") ?: root.optJSONArray("cashBook") ?: JSONArray()
                 for (i in 0 until cbArr.length()) {
-                    val o = cbArr.getJSONObject(i)
-                    val uuid = o.optString("uuid").ifBlank { UUID.randomUUID().toString() }
+                    val o = cbArr.optJSONObject(i) ?: continue
+                    val uuid = o.optSafeString("uuid").ifBlank { UUID.randomUUID().toString() }
                     val existing = existingCash[uuid]
+                    val rawRefUuid = o.optSafeString("referenceUuid")
                     db.cashBookDao().insert(
                         CashBookEntryEntity(
                             id = existing?.id ?: 0L,
                             uuid = uuid,
-                            entryType = o.optString("entryType", "CASH_IN"),
-                            sourceType = o.optString("sourceType", "MANUAL"),
-                            referenceUuid = o.optString("referenceUuid"),
-                            description = o.optString("description"),
-                            amount = o.optDouble("amount", 0.0),
-                            balanceAfter = o.optDouble("balanceAfter", 0.0),
-                            entryDate = o.optLong("entryDate", System.currentTimeMillis()),
-                            userId = o.optString("userId", "restore"),
-                            createdAt = o.optLong("createdAt", System.currentTimeMillis()),
-                            syncStatus = o.optString("syncStatus", "SYNCED")
+                            entryType = o.optSafeString("entryType", "CASH_IN").ifBlank { "CASH_IN" },
+                            sourceType = o.optSafeString("sourceType", "MANUAL").ifBlank { "MANUAL" },
+                            referenceUuid = saleUuidRemap[rawRefUuid] ?: rawRefUuid,
+                            description = o.optSafeString("description"),
+                            amount = o.optFiniteDouble("amount", 0.0),
+                            balanceAfter = o.optFiniteDouble("balanceAfter", 0.0),
+                            entryDate = o.optLong("entryDate", now),
+                            userId = o.optSafeString("userId", "restore").ifBlank { "restore" },
+                            createdAt = o.optLong("createdAt", now),
+                            syncStatus = o.optSafeString("syncStatus", "SYNCED").ifBlank { "SYNCED" }
                         )
                     )
                     restoredCount++
@@ -1050,21 +1098,21 @@ object BackupHelper {
                 val existingAudits = db.auditLogDao().getAll().associateBy { it.uuid }
                 val auArr = root.optJSONArray("auditLogs") ?: JSONArray()
                 for (i in 0 until auArr.length()) {
-                    val o = auArr.getJSONObject(i)
-                    val uuid = o.optString("uuid").ifBlank { UUID.randomUUID().toString() }
+                    val o = auArr.optJSONObject(i) ?: continue
+                    val uuid = o.optSafeString("uuid").ifBlank { UUID.randomUUID().toString() }
                     val existing = existingAudits[uuid]
                     db.auditLogDao().insert(
                         AuditLogEntity(
                             id = existing?.id ?: 0L,
                             uuid = uuid,
-                            userId = o.optString("userId"),
-                            username = o.optString("username"),
-                            action = o.optString("action"),
-                            entityType = o.optString("entityType"),
-                            entityUuid = o.optString("entityUuid"),
-                            details = o.optString("details"),
-                            createdAt = o.optLong("createdAt", System.currentTimeMillis()),
-                            syncStatus = o.optString("syncStatus", "SYNCED")
+                            userId = o.optSafeString("userId"),
+                            username = o.optSafeString("username"),
+                            action = o.optSafeString("action"),
+                            entityType = o.optSafeString("entityType"),
+                            entityUuid = o.optSafeString("entityUuid"),
+                            details = o.optSafeString("details"),
+                            createdAt = o.optLong("createdAt", now),
+                            syncStatus = o.optSafeString("syncStatus", "SYNCED").ifBlank { "SYNCED" }
                         )
                     )
                     restoredCount++
@@ -1076,34 +1124,34 @@ object BackupHelper {
                 val existingUsersByName = db.userDao().getAll().associateBy { it.username.lowercase() }
                 val uArr = root.optJSONArray("users") ?: JSONArray()
                 for (i in 0 until uArr.length()) {
-                    val o = uArr.getJSONObject(i)
-                    val uname = o.optString("username").trim()
+                    val o = uArr.optJSONObject(i) ?: continue
+                    val uname = o.optSafeString("username").trim()
                     if (uname.isBlank()) continue
                     val existing = existingUsersByName[uname.lowercase()]
-                    val role = UserRole.fromName(o.optString("role"))
+                    val role = UserRole.fromName(o.optSafeString("role"))
                     val restoredUser = if (existing != null) {
                         existing.copy(
-                            fullName = o.optString("fullName", existing.fullName),
+                            fullName = o.optSafeString("fullName", existing.fullName).ifBlank { existing.fullName },
                             role = role.name,
-                            permissionsRaw = o.optString("permissionsRaw")
+                            permissionsRaw = o.optSafeString("permissionsRaw")
                                 .ifBlank { AppPermission.serialize(AppPermission.defaultForRole(role)) },
                             isActive = o.optBoolean("isActive", existing.isActive),
-                            updatedAt = System.currentTimeMillis(),
+                            updatedAt = now,
                             syncStatus = "SYNCED"
                         )
                     } else {
                         UserEntity(
-                            uuid = o.optString("uuid").ifBlank { UUID.randomUUID().toString() },
+                            uuid = o.optSafeString("uuid").ifBlank { UUID.randomUUID().toString() },
                             username = uname,
-                            fullName = o.optString("fullName", uname),
+                            fullName = o.optSafeString("fullName", uname).ifBlank { uname },
                             passwordHash = "RESTORED_RESET_REQUIRED",
                             role = role.name,
-                            permissionsRaw = o.optString("permissionsRaw")
+                            permissionsRaw = o.optSafeString("permissionsRaw")
                                 .ifBlank { AppPermission.serialize(AppPermission.defaultForRole(role)) },
                             mustChangePassword = true,
                             isActive = o.optBoolean("isActive", true),
-                            createdAt = o.optLong("createdAt", System.currentTimeMillis()),
-                            updatedAt = System.currentTimeMillis(),
+                            createdAt = o.optLong("createdAt", now),
+                            updatedAt = now,
                             syncStatus = "SYNCED"
                         )
                     }
@@ -1113,63 +1161,85 @@ object BackupHelper {
 
                 val existingTallyPersons = db.tallyPersonDao().getAll().associateBy { it.uuid }
                 val tallyPersonUuidToId = mutableMapOf<String, Long>()
+                val touchedTallyPersonUuids = mutableSetOf<String>()
                 existingTallyPersons.forEach { (u, p) -> tallyPersonUuidToId[u] = p.id }
                 val tpArr = root.optJSONArray("tallyPersons") ?: JSONArray()
                 for (i in 0 until tpArr.length()) {
-                    val o = tpArr.getJSONObject(i)
-                    val uuid = o.optString("uuid").ifBlank { UUID.randomUUID().toString() }
+                    val o = tpArr.optJSONObject(i) ?: continue
+                    val uuid = o.optSafeString("uuid").ifBlank { UUID.randomUUID().toString() }
                     val existing = existingTallyPersons[uuid]
                     val id = db.tallyPersonDao().upsert(
                         TallyPersonEntity(
                             id = existing?.id ?: 0L,
                             uuid = uuid,
-                            name = o.optString("name", existing?.name ?: "Person"),
-                            phone = o.optString("phone"),
-                            address = o.optString("address", existing?.address ?: ""),
-                            photoData = o.optString("photoData", existing?.photoData ?: ""),
-                            notes = o.optString("notes"),
-                            totalGiven = o.optDouble("totalGiven", 0.0),
-                            totalReceived = o.optDouble("totalReceived", 0.0),
-                            netBalance = o.optDouble("netBalance", 0.0),
-                            lastEntryAt = o.optLong("lastEntryAt", System.currentTimeMillis()),
-                            createdAt = o.optLong("createdAt", System.currentTimeMillis()),
-                            updatedAt = o.optLong("updatedAt", System.currentTimeMillis()),
-                            syncStatus = o.optString("syncStatus", "SYNCED")
+                            name = o.optSafeString("name", existing?.name ?: "Person").ifBlank { "Person" },
+                            phone = o.optSafeString("phone"),
+                            address = o.optSafeString("address", existing?.address ?: ""),
+                            photoData = o.optSafeString("photoData", existing?.photoData ?: ""),
+                            notes = o.optSafeString("notes"),
+                            totalGiven = o.optFiniteDouble("totalGiven", 0.0),
+                            totalReceived = o.optFiniteDouble("totalReceived", 0.0),
+                            netBalance = o.optFiniteDouble("netBalance", 0.0),
+                            lastEntryAt = o.optLong("lastEntryAt", now),
+                            createdAt = o.optLong("createdAt", now),
+                            updatedAt = o.optLong("updatedAt", now),
+                            syncStatus = o.optSafeString("syncStatus", "SYNCED").ifBlank { "SYNCED" }
                         )
                     )
                     tallyPersonUuidToId[uuid] = existing?.id ?: id
+                    touchedTallyPersonUuids.add(uuid)
                     restoredCount++
                 }
 
                 val existingTallyEntries = db.tallyEntryDao().getAll().associateBy { it.uuid }
                 val teArr = root.optJSONArray("tallyEntries") ?: JSONArray()
                 for (i in 0 until teArr.length()) {
-                    val o = teArr.getJSONObject(i)
-                    val uuid = o.optString("uuid").ifBlank { UUID.randomUUID().toString() }
+                    val o = teArr.optJSONObject(i) ?: continue
+                    val uuid = o.optSafeString("uuid").ifBlank { UUID.randomUUID().toString() }
                     val existing = existingTallyEntries[uuid]
-                    val personUuid = o.optString("personUuid")
+                    val personUuid = o.optSafeString("personUuid")
                     val resolvedPersonId = tallyPersonUuidToId[personUuid] ?: existing?.personId ?: 0L
                     if (resolvedPersonId > 0L) {
-                        val cleanType = if (o.optString("entryType", "GIVEN").uppercase() == "RECEIVED") "RECEIVED" else "GIVEN"
+                        val cleanType = if (o.optSafeString("entryType", "GIVEN").uppercase() == "RECEIVED") "RECEIVED" else "GIVEN"
                         db.tallyEntryDao().upsert(
                             TallyEntryEntity(
                                 id = existing?.id ?: 0L,
                                 uuid = uuid,
                                 personId = resolvedPersonId,
                                 personUuid = personUuid,
-                                personName = o.optString("personName", "Person"),
+                                personName = o.optSafeString("personName", "Person").ifBlank { "Person" },
                                 entryType = cleanType,
-                                amount = o.optDouble("amount", 0.0),
-                                purpose = o.optString("purpose"),
-                                notes = o.optString("notes"),
-                                entryDate = o.optLong("entryDate", System.currentTimeMillis()),
-                                userId = o.optString("userId", "restore"),
-                                createdAt = o.optLong("createdAt", System.currentTimeMillis()),
-                                updatedAt = o.optLong("updatedAt", System.currentTimeMillis()),
-                                syncStatus = o.optString("syncStatus", "SYNCED")
+                                amount = o.optFiniteDouble("amount", 0.0),
+                                purpose = o.optSafeString("purpose"),
+                                notes = o.optSafeString("notes"),
+                                entryDate = o.optLong("entryDate", now),
+                                userId = o.optSafeString("userId", "restore").ifBlank { "restore" },
+                                createdAt = o.optLong("createdAt", now),
+                                updatedAt = o.optLong("updatedAt", now),
+                                syncStatus = o.optSafeString("syncStatus", "SYNCED").ifBlank { "SYNCED" }
                             )
                         )
+                        if (personUuid.isNotBlank()) touchedTallyPersonUuids.add(personUuid)
                         restoredCount++
+                    }
+                }
+
+                // Recalculate TallyPerson totals from actual entries so merged restores stay consistent
+                for (pUuid in touchedTallyPersonUuids) {
+                    val person = db.tallyPersonDao().findByUuid(pUuid) ?: continue
+                    val entries = db.tallyEntryDao().getForPerson(pUuid)
+                    if (entries.isNotEmpty()) {
+                        val totalGiven = entries.filter { it.entryType == "GIVEN" }.sumOf { it.amount }
+                        val totalReceived = entries.filter { it.entryType == "RECEIVED" }.sumOf { it.amount }
+                        val latestAt = entries.maxOfOrNull { it.entryDate } ?: person.lastEntryAt
+                        db.tallyPersonDao().upsert(
+                            person.copy(
+                                totalGiven = totalGiven,
+                                totalReceived = totalReceived,
+                                netBalance = totalGiven - totalReceived,
+                                lastEntryAt = latestAt
+                            )
+                        )
                     }
                 }
             }

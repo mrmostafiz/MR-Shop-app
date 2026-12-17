@@ -6,6 +6,7 @@ import {
   Calendar,
   Camera,
   Clock,
+  Image as ImageIcon,
   MapPin,
   Pencil,
   Phone,
@@ -137,6 +138,7 @@ export function TallyKhataPage({
   const [personNotes, setPersonNotes] = useState('');
   const [photoBusy, setPhotoBusy] = useState(false);
   const photoInputRef = useRef<HTMLInputElement | null>(null);
+  const cameraInputRef = useRef<HTMLInputElement | null>(null);
 
   const [entryModalType, setEntryModalType] = useState<'GIVEN' | 'RECEIVED' | null>(null);
   const [entryAmount, setEntryAmount] = useState('');
@@ -635,14 +637,31 @@ export function TallyKhataPage({
                     className="hidden"
                     onChange={(e) => void handlePhotoSelected(e)}
                   />
+                  <input
+                    ref={cameraInputRef}
+                    type="file"
+                    accept="image/*"
+                    capture="environment"
+                    className="hidden"
+                    onChange={(e) => void handlePhotoSelected(e)}
+                  />
                   <button
                     type="button"
                     disabled={photoBusy}
                     onClick={() => photoInputRef.current?.click()}
                     className="inline-flex items-center gap-1 rounded-lg border border-[#1565C0]/30 bg-white px-2.5 py-1.5 font-bold text-[#1565C0] hover:bg-blue-50 disabled:opacity-50"
                   >
+                    <ImageIcon className="h-3.5 w-3.5" />
+                    {photoBusy ? '...' : t.tallyChooseGallery}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={photoBusy}
+                    onClick={() => cameraInputRef.current?.click()}
+                    className="inline-flex items-center gap-1 rounded-lg border border-emerald-600/30 bg-emerald-50/70 px-2.5 py-1.5 font-bold text-emerald-700 hover:bg-emerald-100 disabled:opacity-50"
+                  >
                     <Camera className="h-3.5 w-3.5" />
-                    {photoBusy ? '...' : t.tallyChoosePhoto}
+                    {photoBusy ? '...' : t.tallyTakePhoto}
                   </button>
                   {personPhotoData && (
                     <button

@@ -9,6 +9,11 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
@@ -40,6 +45,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -272,6 +278,7 @@ private fun MrShopRoot(
     var productInitialScan by remember { mutableStateOf(false) }
     var productInitialAdd by remember { mutableStateOf(false) }
     var stockInitialLowStockOnly by remember { mutableStateOf(false) }
+    val tabStateHolder = rememberSaveableStateHolder()
 
     val strings = LocalAppStrings.current
     val toggleLang = {
@@ -347,7 +354,16 @@ private fun MrShopRoot(
                         }
                     }
 
-                    when (selectedTab) {
+                    AnimatedContent(
+                        targetState = selectedTab,
+                        transitionSpec = {
+                            fadeIn(animationSpec = tween(150)) togetherWith fadeOut(animationSpec = tween(110))
+                        },
+                        label = "main_tab_transition",
+                        modifier = Modifier.weight(1f).fillMaxSize()
+                    ) { activeTab ->
+                        tabStateHolder.SaveableStateProvider(key = activeTab.name) {
+                            when (activeTab) {
                         MainTab.DASHBOARD -> {
                             val dashboardMetrics by dashboardViewModel.metrics.collectAsStateWithLifecycle()
                             val dashboardFilter by dashboardViewModel.filter.collectAsStateWithLifecycle()
@@ -468,7 +484,15 @@ private fun MrShopRoot(
                             )
                         }
                         MainTab.ACCOUNTS -> {
-                            when (accountsSubScreen) {
+                            AnimatedContent(
+                                targetState = accountsSubScreen,
+                                transitionSpec = {
+                                    fadeIn(animationSpec = tween(150)) togetherWith fadeOut(animationSpec = tween(110))
+                                },
+                                label = "accounts_subscreen_transition",
+                                modifier = Modifier.fillMaxSize()
+                            ) { activeSub ->
+                            when (activeSub) {
                                 AccountsSubScreen.HUB -> AccountsHubScreen(
                                     isOnline = isOnline,
                                     syncSummary = syncSummary,
@@ -665,6 +689,7 @@ private fun MrShopRoot(
                                     )
                                 }
                             }
+                            }
                         }
                         MainTab.PROFILE -> {
                             val syncQueue by mainViewModel.syncQueue.collectAsStateWithLifecycle()
@@ -777,6 +802,8 @@ private fun MrShopRoot(
                                 onLogout = { mainViewModel.logout() }
                             )
                         }
+                        }
+                    }
                     }
                 }
             }

@@ -95,6 +95,7 @@ export interface SaleItem {
   lineProfit: number;
   warrantyPeriod: string;
   serialOrImei: string;
+  returnedQuantity?: number;
 }
 
 export interface Sale {

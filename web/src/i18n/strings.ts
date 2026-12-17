@@ -169,6 +169,8 @@ export interface WebStrings {
   tallyAddressLabel: string;
   tallyPhotoLabel: string;
   tallyChoosePhoto: string;
+  tallyChooseGallery: string;
+  tallyTakePhoto: string;
   tallyRemovePhoto: string;
   scanProductLabel: string;
   torchLabel: string;
@@ -546,6 +548,8 @@ export const bnStrings: WebStrings = {
   tallyAddressLabel: 'ঠিকানা',
   tallyPhotoLabel: 'গ্রাহকের ছবি',
   tallyChoosePhoto: 'ছবি নির্বাচন',
+  tallyChooseGallery: 'গ্যালারি',
+  tallyTakePhoto: 'ক্যামেরা',
   tallyRemovePhoto: 'ছবি মুছুন',
   scanProductLabel: 'স্ক্যান',
   torchLabel: 'ফ্ল্যাশ',
@@ -923,6 +927,8 @@ export const enStrings: WebStrings = {
   tallyAddressLabel: 'Address',
   tallyPhotoLabel: 'Customer Photo',
   tallyChoosePhoto: 'Choose Photo',
+  tallyChooseGallery: 'Gallery',
+  tallyTakePhoto: 'Camera',
   tallyRemovePhoto: 'Remove Photo',
   scanProductLabel: 'Scan',
   torchLabel: 'Flash',

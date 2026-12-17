@@ -58,6 +58,11 @@ function readServerMs(rawUpdatedAt: unknown): number {
   return 0;
 }
 
+function safeNum(val: unknown, fallback = 0): number {
+  const n = Number(val);
+  return Number.isFinite(n) ? n : fallback;
+}
+
 export interface AutoSyncDecisionInput {
   loaded: boolean;
   isOnline: boolean;
@@ -158,7 +163,7 @@ export function mergeCloudDocsIntoState(
     }
 
     const serverMs = readServerMs(data.updatedAt);
-    const payloadUpdatedMs = Number(payload.updatedAt ?? 0);
+    const payloadUpdatedMs = safeNum(payload.updatedAt, 0);
     const effectiveUpdatedAt = Math.max(payloadUpdatedMs, serverMs) || Date.now();
 
     if (entityType === 'PRODUCTS') {
@@ -175,16 +180,16 @@ export function mergeCloudDocsIntoState(
             category: String(payload.category ?? existing?.category ?? ''),
             brand: String(payload.brand ?? existing?.brand ?? ''),
             modelNumber: String(payload.modelNumber ?? existing?.modelNumber ?? ''),
-            purchasePrice: Number(payload.purchasePrice ?? existing?.purchasePrice ?? 0),
-            sellingPrice: Number(payload.sellingPrice ?? existing?.sellingPrice ?? 0),
-            wholesalePrice: Number(payload.wholesalePrice ?? existing?.wholesalePrice ?? 0),
-            currentStock: Number(payload.currentStock ?? existing?.currentStock ?? 0),
-            minStockAlert: Number(payload.minStockAlert ?? existing?.minStockAlert ?? 5),
+            purchasePrice: safeNum(payload.purchasePrice, existing?.purchasePrice ?? 0),
+            sellingPrice: safeNum(payload.sellingPrice, existing?.sellingPrice ?? 0),
+            wholesalePrice: safeNum(payload.wholesalePrice, existing?.wholesalePrice ?? 0),
+            currentStock: safeNum(payload.currentStock, existing?.currentStock ?? 0),
+            minStockAlert: safeNum(payload.minStockAlert, existing?.minStockAlert ?? 5),
             supplierName: String(payload.supplierName ?? existing?.supplierName ?? ''),
             warrantyPeriod: String(payload.warrantyPeriod ?? existing?.warrantyPeriod ?? ''),
             serialOrImei: String(payload.serialOrImei ?? existing?.serialOrImei ?? ''),
             status: payload.status === 'INACTIVE' ? 'INACTIVE' : 'ACTIVE',
-            createdAt: existing?.createdAt ?? Number(payload.createdAt ?? effectiveUpdatedAt),
+            createdAt: existing?.createdAt ?? safeNum(payload.createdAt, effectiveUpdatedAt),
             updatedAt: effectiveUpdatedAt,
             syncStatus: 'SYNCED',
           });
@@ -212,12 +217,12 @@ export function mergeCloudDocsIntoState(
           name: String(payload.name ?? targetExisting?.name ?? 'Customer'),
           phone: String(payload.phone ?? targetExisting?.phone ?? ''),
           address: String(payload.address ?? targetExisting?.address ?? ''),
-          totalPurchase: Number(payload.totalPurchase ?? targetExisting?.totalPurchase ?? 0),
-          totalPaid: Number(payload.totalPaid ?? targetExisting?.totalPaid ?? 0),
-          totalDue: Number(payload.totalDue ?? targetExisting?.totalDue ?? 0),
+          totalPurchase: safeNum(payload.totalPurchase, targetExisting?.totalPurchase ?? 0),
+          totalPaid: safeNum(payload.totalPaid, targetExisting?.totalPaid ?? 0),
+          totalDue: safeNum(payload.totalDue, targetExisting?.totalDue ?? 0),
           isDefault: Boolean(targetExisting?.isDefault || incomingIsDefault),
           isActive: payload.isActive !== false,
-          createdAt: targetExisting?.createdAt ?? Number(payload.createdAt ?? effectiveUpdatedAt),
+          createdAt: targetExisting?.createdAt ?? safeNum(payload.createdAt, effectiveUpdatedAt),
           updatedAt: effectiveUpdatedAt,
           syncStatus: 'SYNCED',
         });
@@ -235,10 +240,10 @@ export function mergeCloudDocsIntoState(
             phone: String(payload.phone ?? existing?.phone ?? ''),
             address: String(payload.address ?? existing?.address ?? ''),
             companyName: String(payload.companyName ?? existing?.companyName ?? ''),
-            totalPurchased: Number(payload.totalPurchased ?? existing?.totalPurchased ?? 0),
-            totalPaid: Number(payload.totalPaid ?? existing?.totalPaid ?? 0),
-            totalDue: Number(payload.totalDue ?? existing?.totalDue ?? 0),
-            createdAt: existing?.createdAt ?? Number(payload.createdAt ?? effectiveUpdatedAt),
+            totalPurchased: safeNum(payload.totalPurchased, existing?.totalPurchased ?? 0),
+            totalPaid: safeNum(payload.totalPaid, existing?.totalPaid ?? 0),
+            totalDue: safeNum(payload.totalDue, existing?.totalDue ?? 0),
+            createdAt: existing?.createdAt ?? safeNum(payload.createdAt, effectiveUpdatedAt),
             updatedAt: effectiveUpdatedAt,
             syncStatus: 'SYNCED',
           });
@@ -255,8 +260,8 @@ export function mergeCloudDocsIntoState(
             uuid: entityUuid,
             title: String(payload.title ?? existing?.title ?? 'Expense'),
             category: String(payload.category ?? existing?.category ?? 'Other'),
-            amount: Number(payload.amount ?? existing?.amount ?? 0),
-            expenseDate: Number(payload.expenseDate ?? effectiveUpdatedAt),
+            amount: safeNum(payload.amount, existing?.amount ?? 0),
+            expenseDate: safeNum(payload.expenseDate, effectiveUpdatedAt),
             paymentMethod: String(payload.paymentMethod ?? existing?.paymentMethod ?? 'CASH'),
             customPaymentMethod: String(payload.customPaymentMethod ?? existing?.customPaymentMethod ?? ''),
             description: String(payload.description ?? existing?.description ?? ''),
@@ -277,20 +282,20 @@ export function mergeCloudDocsIntoState(
           customerUuid: String(payload.customerUuid ?? existing?.customerUuid ?? ''),
           customerName: String(payload.customerName ?? existing?.customerName ?? 'Walk-in'),
           customerPhone: String(payload.customerPhone ?? existing?.customerPhone ?? ''),
-          subtotal: Number(payload.subtotal ?? existing?.subtotal ?? 0),
-          discountAmount: Number(payload.discountAmount ?? existing?.discountAmount ?? 0),
-          grandTotal: Number(payload.grandTotal ?? existing?.grandTotal ?? 0),
-          paidAmount: Number(payload.paidAmount ?? existing?.paidAmount ?? 0),
-          dueAmount: Number(payload.dueAmount ?? existing?.dueAmount ?? 0),
-          totalPurchaseCost: Number(payload.totalPurchaseCost ?? existing?.totalPurchaseCost ?? 0),
-          grossProfit: Number(payload.grossProfit ?? existing?.grossProfit ?? 0),
+          subtotal: safeNum(payload.subtotal, existing?.subtotal ?? 0),
+          discountAmount: safeNum(payload.discountAmount, existing?.discountAmount ?? 0),
+          grandTotal: safeNum(payload.grandTotal, existing?.grandTotal ?? 0),
+          paidAmount: safeNum(payload.paidAmount, existing?.paidAmount ?? 0),
+          dueAmount: safeNum(payload.dueAmount, existing?.dueAmount ?? 0),
+          totalPurchaseCost: safeNum(payload.totalPurchaseCost, existing?.totalPurchaseCost ?? 0),
+          grossProfit: safeNum(payload.grossProfit, existing?.grossProfit ?? 0),
           paymentMethod: String(payload.paymentMethod ?? existing?.paymentMethod ?? 'CASH'),
           customPaymentMethod: String(payload.customPaymentMethod ?? existing?.customPaymentMethod ?? ''),
           notes: String(payload.notes ?? existing?.notes ?? ''),
           userId: String(payload.userId ?? existing?.userId ?? uidFallback),
           userName: String(payload.userName ?? existing?.userName ?? 'Android'),
-          saleDate: existing?.saleDate ?? Number(payload.saleDate ?? effectiveUpdatedAt),
-          createdAt: existing?.createdAt ?? Number(payload.createdAt ?? effectiveUpdatedAt),
+          saleDate: existing?.saleDate ?? safeNum(payload.saleDate, effectiveUpdatedAt),
+          createdAt: existing?.createdAt ?? safeNum(payload.createdAt, effectiveUpdatedAt),
           updatedAt: effectiveUpdatedAt,
           items: existing?.items ?? [],
           syncStatus: 'SYNCED',
@@ -300,29 +305,32 @@ export function mergeCloudDocsIntoState(
     } else if (entityType === 'SALE_ITEMS' && op !== 'DELETE') {
       const saleUuid = String(payload.saleUuid ?? '');
       const parent = salesMap.get(saleUuid);
-      if (parent && !parent.items.some((i) => i.uuid === entityUuid)) {
-        parent.items = [
-          ...parent.items,
-          {
-            uuid: entityUuid,
-            saleUuid,
-            productUuid: String(payload.productUuid ?? ''),
-            productName: String(payload.productName ?? 'Product'),
-            sku: String(payload.sku ?? ''),
-            quantity: Number(payload.quantity ?? 1),
-            unitPrice: Number(payload.unitPrice ?? 0),
-            purchasePrice: Number(payload.purchasePrice ?? 0),
-            discount: Number(payload.discount ?? 0),
-            lineTotal: Number(payload.lineTotal ?? 0),
-            lineProfit: Number(payload.lineProfit ?? 0),
-            warrantyPeriod: String(payload.warrantyPeriod ?? ''),
-            serialOrImei: String(payload.serialOrImei ?? ''),
-          },
-        ];
+      if (parent) {
+        const existingItem = parent.items.find((i) => i.uuid === entityUuid);
+        const mergedItem = {
+          uuid: entityUuid,
+          saleUuid,
+          productUuid: String(payload.productUuid ?? existingItem?.productUuid ?? ''),
+          productName: String(payload.productName ?? existingItem?.productName ?? 'Product'),
+          sku: String(payload.sku ?? existingItem?.sku ?? ''),
+          quantity: safeNum(payload.quantity, existingItem?.quantity ?? 1),
+          unitPrice: safeNum(payload.unitPrice, existingItem?.unitPrice ?? 0),
+          purchasePrice: safeNum(payload.purchasePrice, existingItem?.purchasePrice ?? 0),
+          discount: safeNum(payload.discount, existingItem?.discount ?? 0),
+          lineTotal: safeNum(payload.lineTotal, existingItem?.lineTotal ?? 0),
+          lineProfit: safeNum(payload.lineProfit, existingItem?.lineProfit ?? 0),
+          warrantyPeriod: String(payload.warrantyPeriod ?? existingItem?.warrantyPeriod ?? ''),
+          serialOrImei: String(payload.serialOrImei ?? existingItem?.serialOrImei ?? ''),
+          returnedQuantity: safeNum(payload.returnedQuantity, existingItem?.returnedQuantity ?? 0),
+        };
+        const updatedItems = existingItem
+          ? parent.items.map((i) => (i.uuid === entityUuid ? mergedItem : i))
+          : [...parent.items, mergedItem];
+        salesMap.set(saleUuid, { ...parent, items: updatedItems });
         appliedCount++;
       }
     } else if (entityType === 'PAYMENTS' && op !== 'DELETE' && !paymentsMap.has(entityUuid)) {
-      const paymentDate = Number(payload.paymentDate ?? effectiveUpdatedAt);
+      const paymentDate = safeNum(payload.paymentDate, effectiveUpdatedAt);
       paymentsMap.set(entityUuid, {
         uuid: entityUuid,
         referenceType: String(payload.referenceType ?? 'SALE') as ShopState['payments'][number]['referenceType'],
@@ -330,28 +338,28 @@ export function mergeCloudDocsIntoState(
         partyType: String(payload.partyType ?? 'CUSTOMER') as ShopState['payments'][number]['partyType'],
         partyUuid: String(payload.partyUuid ?? ''),
         partyName: String(payload.partyName ?? ''),
-        amount: Number(payload.amount ?? 0),
+        amount: safeNum(payload.amount, 0),
         paymentMethod: String(payload.paymentMethod ?? 'CASH'),
         customPaymentMethod: String(payload.customPaymentMethod ?? ''),
         direction: payload.direction === 'OUT' ? 'OUT' : 'IN',
         notes: String(payload.notes ?? ''),
         userId: String(payload.userId ?? uidFallback),
         paymentDate,
-        createdAt: Number(payload.createdAt ?? paymentDate),
+        createdAt: safeNum(payload.createdAt, paymentDate),
         syncStatus: 'SYNCED',
       });
       appliedCount++;
     } else if (entityType === 'STOCK_HISTORY' && op !== 'DELETE' && !stockMap.has(entityUuid)) {
-      const createdAt = Number(payload.createdAt ?? effectiveUpdatedAt);
+      const createdAt = safeNum(payload.createdAt, effectiveUpdatedAt);
       stockMap.set(entityUuid, {
         uuid: entityUuid,
         productUuid: String(payload.productUuid ?? ''),
         productName: String(payload.productName ?? ''),
         movementType: String(payload.movementType ?? 'ADJUSTMENT') as ShopState['stockMovements'][number]['movementType'],
-        quantityDelta: Number(payload.quantityDelta ?? 0),
-        stockBefore: Number(payload.stockBefore ?? 0),
-        stockAfter: Number(payload.stockAfter ?? 0),
-        unitCost: Number(payload.unitCost ?? 0),
+        quantityDelta: safeNum(payload.quantityDelta, 0),
+        stockBefore: safeNum(payload.stockBefore, 0),
+        stockAfter: safeNum(payload.stockAfter, 0),
+        unitCost: safeNum(payload.unitCost, 0),
         referenceUuid: String(payload.referenceUuid ?? ''),
         notes: String(payload.notes ?? ''),
         userId: String(payload.userId ?? uidFallback),
@@ -360,16 +368,16 @@ export function mergeCloudDocsIntoState(
       });
       appliedCount++;
     } else if (entityType === 'CASH_BOOK' && op !== 'DELETE' && !cashMap.has(entityUuid)) {
-      const entryDate = Number(payload.entryDate ?? effectiveUpdatedAt);
-      const createdAt = Number(payload.createdAt ?? entryDate);
+      const entryDate = safeNum(payload.entryDate, effectiveUpdatedAt);
+      const createdAt = safeNum(payload.createdAt, entryDate);
       cashMap.set(entityUuid, {
         uuid: entityUuid,
         entryType: String(payload.entryType ?? 'CASH_IN') as ShopState['cashBook'][number]['entryType'],
         sourceType: String(payload.sourceType ?? 'MANUAL') as ShopState['cashBook'][number]['sourceType'],
         referenceUuid: String(payload.referenceUuid ?? ''),
         description: String(payload.description ?? ''),
-        amount: Number(payload.amount ?? 0),
-        balanceAfter: Number(payload.balanceAfter ?? 0),
+        amount: safeNum(payload.amount, 0),
+        balanceAfter: safeNum(payload.balanceAfter, 0),
         entryDate,
         userId: String(payload.userId ?? uidFallback),
         createdAt,
@@ -396,11 +404,11 @@ export function mergeCloudDocsIntoState(
             address: String(payload.address ?? existing?.address ?? ''),
             photoData: String(payload.photoData ?? existing?.photoData ?? ''),
             notes: String(payload.notes ?? existing?.notes ?? ''),
-            totalGiven: Number(payload.totalGiven ?? existing?.totalGiven ?? 0),
-            totalReceived: Number(payload.totalReceived ?? existing?.totalReceived ?? 0),
-            netBalance: Number(payload.netBalance ?? existing?.netBalance ?? 0),
-            lastEntryAt: Number(payload.lastEntryAt ?? existing?.lastEntryAt ?? effectiveUpdatedAt),
-            createdAt: existing?.createdAt ?? Number(payload.createdAt ?? effectiveUpdatedAt),
+            totalGiven: safeNum(payload.totalGiven, existing?.totalGiven ?? 0),
+            totalReceived: safeNum(payload.totalReceived, existing?.totalReceived ?? 0),
+            netBalance: safeNum(payload.netBalance, existing?.netBalance ?? 0),
+            lastEntryAt: safeNum(payload.lastEntryAt, existing?.lastEntryAt ?? effectiveUpdatedAt),
+            createdAt: existing?.createdAt ?? safeNum(payload.createdAt, effectiveUpdatedAt),
             updatedAt: effectiveUpdatedAt,
             syncStatus: 'SYNCED',
           });
@@ -431,24 +439,24 @@ export function mergeCloudDocsIntoState(
                 totalGiven: 0,
                 totalReceived: 0,
                 netBalance: 0,
-                lastEntryAt: Number(payload.entryDate ?? effectiveUpdatedAt),
-                createdAt: Number(payload.createdAt ?? effectiveUpdatedAt),
+                lastEntryAt: safeNum(payload.entryDate, effectiveUpdatedAt),
+                createdAt: safeNum(payload.createdAt, effectiveUpdatedAt),
                 updatedAt: effectiveUpdatedAt,
                 syncStatus: 'SYNCED',
               });
             }
-            const entryDate = Number(payload.entryDate ?? effectiveUpdatedAt);
+            const entryDate = safeNum(payload.entryDate, effectiveUpdatedAt);
             tallyEntriesMap.set(entityUuid, {
               uuid: entityUuid,
               personUuid,
               personName,
               entryType: payload.entryType === 'RECEIVED' ? 'RECEIVED' : 'GIVEN',
-              amount: Number(payload.amount ?? existing?.amount ?? 0),
+              amount: safeNum(payload.amount, existing?.amount ?? 0),
               purpose: String(payload.purpose ?? existing?.purpose ?? ''),
               notes: String(payload.notes ?? existing?.notes ?? ''),
               entryDate,
               userId: String(payload.userId ?? existing?.userId ?? uidFallback),
-              createdAt: existing?.createdAt ?? Number(payload.createdAt ?? entryDate),
+              createdAt: existing?.createdAt ?? safeNum(payload.createdAt, entryDate),
               updatedAt: effectiveUpdatedAt,
               syncStatus: 'SYNCED',
             });

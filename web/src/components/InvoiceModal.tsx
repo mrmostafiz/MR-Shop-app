@@ -194,13 +194,18 @@ export function InvoiceModal({
                     </tr>
                   </thead>
                   <tbody>
-                    {sale.items.map((item) => (
+                    {(sale.items ?? []).map((item) => (
                       <tr key={item.uuid} className="border-b border-gray-200/70">
                         <td className="py-2 pr-2">
                           <div className="font-medium text-gray-900">{item.productName}</div>
                           {(item.warrantyPeriod || item.serialOrImei) && (
                             <div className="text-[11px] text-gray-500">
                               {[item.warrantyPeriod, item.serialOrImei].filter(Boolean).join(' • ')}
+                            </div>
+                          )}
+                          {(item.returnedQuantity ?? 0) > 0 && (
+                            <div className="text-[11px] font-semibold text-red-600">
+                              {invoiceLang === 'bn' ? 'ফেরত' : 'Returned'}: {item.returnedQuantity}
                             </div>
                           )}
                         </td>

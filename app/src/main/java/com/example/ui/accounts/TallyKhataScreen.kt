@@ -1,12 +1,16 @@
 package com.example.ui.accounts
 
 import android.Manifest
+import android.content.Context
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.FileProvider
+import java.io.File
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -21,6 +25,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -69,6 +74,7 @@ import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -839,9 +845,17 @@ private fun TallyPersonAvatar(
     photoData: String,
     size: Dp
 ) {
-    val decoded = remember(photoData) {
-        ImageCompressionHelper.decodeAvatarBitmapCached(photoData)
+    val cached = remember(photoData) {
+        ImageCompressionHelper.getCachedAvatarBitmap(photoData)
     }
+    val decodedState by produceState(initialValue = cached, key1 = photoData) {
+        value = if (photoData.isBlank()) {
+            null
+        } else {
+            cached ?: ImageCompressionHelper.decodeAvatarBitmapSuspended(photoData)
+        }
+    }
+    val decoded = decodedState
     if (decoded != null) {
         Image(
             bitmap = decoded,
@@ -923,37 +937,64 @@ private fun TallyPersonDialog(
     var processingPhoto by remember { mutableStateOf(false) }
     var errorMsg by remember { mutableStateOf<String?>(null) }
 
+    var pendingCameraPath by rememberSaveable { mutableStateOf("") }
+
     val galleryPicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia()
     ) { uri ->
         if (uri != null) {
             processingPhoto = true
             scope.launch {
-                val res = ImageCompressionHelper.compressUriToAvatarDataUrl(context, uri)
-                processingPhoto = false
-                res.onSuccess { encoded ->
-                    photoData = encoded
-                }.onFailure { err ->
-                    Toast.makeText(context, err.message ?: "Error", Toast.LENGTH_SHORT).show()
+                try {
+                    val res = ImageCompressionHelper.compressUriToAvatarDataUrl(context, uri)
+                    res.onSuccess { encoded ->
+                        photoData = encoded
+                    }.onFailure { err ->
+                        Toast.makeText(context, err.message ?: "Error", Toast.LENGTH_SHORT).show()
+                    }
+                } finally {
+                    processingPhoto = false
                 }
             }
         }
     }
 
     val cameraLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.TakePicturePreview()
-    ) { bmp ->
-        if (bmp != null) {
-            processingPhoto = true
-            scope.launch {
-                val res = ImageCompressionHelper.compressBitmapToAvatarDataUrl(bmp)
-                processingPhoto = false
-                res.onSuccess { encoded ->
-                    photoData = encoded
-                }.onFailure { err ->
-                    Toast.makeText(context, err.message ?: "Error", Toast.LENGTH_SHORT).show()
+        contract = ActivityResultContracts.TakePicture()
+    ) { captured ->
+        val filePath = pendingCameraPath
+        pendingCameraPath = ""
+        if (captured && filePath.isNotBlank()) {
+            val file = File(filePath)
+            if (file.exists()) {
+                processingPhoto = true
+                scope.launch {
+                    try {
+                        val res = ImageCompressionHelper.compressUriToAvatarDataUrl(context, Uri.fromFile(file))
+                        res.onSuccess { encoded ->
+                            photoData = encoded
+                        }.onFailure { err ->
+                            Toast.makeText(context, err.message ?: "Error", Toast.LENGTH_SHORT).show()
+                        }
+                    } finally {
+                        runCatching { file.delete() }
+                        processingPhoto = false
+                    }
                 }
             }
+        } else if (filePath.isNotBlank()) {
+            runCatching { File(filePath).delete() }
+        }
+    }
+
+    fun launchCameraCapture() {
+        runCatching {
+            val temp = createTempCameraCaptureUri(context)
+            pendingCameraPath = temp.first.absolutePath
+            cameraLauncher.launch(temp.second)
+        }.onFailure { err ->
+            pendingCameraPath = ""
+            Toast.makeText(context, err.message ?: "Camera unavailable", Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -961,7 +1002,7 @@ private fun TallyPersonDialog(
         contract = ActivityResultContracts.RequestPermission()
     ) { granted ->
         if (granted) {
-            cameraLauncher.launch(null)
+            launchCameraCapture()
         } else {
             Toast.makeText(context, strings.cameraPermissionRationale, Toast.LENGTH_SHORT).show()
         }
@@ -980,7 +1021,7 @@ private fun TallyPersonDialog(
                 verticalArrangement = Arrangement.spacedBy(10.dp),
                 modifier = Modifier.verticalScroll(rememberScrollState())
             ) {
-                // Customer Photo Section (Gallery zero-permission Photo Picker + Camera)
+                // Customer Photo Section (Gallery zero-permission Photo Picker + Direct Camera Capture)
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -1018,9 +1059,11 @@ private fun TallyPersonDialog(
                                         PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
                                     )
                                 },
-                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                                enabled = !processingPhoto,
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
                                 modifier = Modifier
                                     .weight(1f)
+                                    .heightIn(min = 48.dp)
                                     .testTag("tally_pick_photo_gallery")
                             ) {
                                 Icon(Icons.Default.PhotoLibrary, contentDescription = null, modifier = Modifier.size(15.dp))
@@ -1034,14 +1077,16 @@ private fun TallyPersonDialog(
                                         Manifest.permission.CAMERA
                                     ) == PackageManager.PERMISSION_GRANTED
                                     if (granted) {
-                                        cameraLauncher.launch(null)
+                                        launchCameraCapture()
                                     } else {
                                         cameraPermLauncher.launch(Manifest.permission.CAMERA)
                                     }
                                 },
-                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                                enabled = !processingPhoto,
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
                                 modifier = Modifier
                                     .weight(1f)
+                                    .heightIn(min = 48.dp)
                                     .testTag("tally_pick_photo_camera")
                             ) {
                                 Icon(Icons.Default.CameraAlt, contentDescription = null, modifier = Modifier.size(15.dp))
@@ -1053,7 +1098,9 @@ private fun TallyPersonDialog(
                             TextButton(
                                 onClick = { photoData = "" },
                                 contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp),
-                                modifier = Modifier.testTag("tally_remove_photo_button")
+                                modifier = Modifier
+                                    .heightIn(min = 48.dp)
+                                    .testTag("tally_remove_photo_button")
                             ) {
                                 Text(strings.tallyRemovePhoto, color = ExpenseCoral)
                             }
@@ -1265,4 +1312,16 @@ private fun TallyEntryDialog(
             }
         }
     )
+}
+
+private fun createTempCameraCaptureUri(context: Context): Pair<File, Uri> {
+    val dir = File(context.cacheDir, "camera_captures").apply { mkdirs() }
+    // Clean stale captures older than 1 hour so cache stays lean
+    val cutoff = System.currentTimeMillis() - 3_600_000L
+    dir.listFiles()?.forEach { old ->
+        if (old.lastModified() < cutoff) runCatching { old.delete() }
+    }
+    val file = File(dir, "tally_cam_${System.currentTimeMillis()}.jpg")
+    val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+    return file to uri
 }

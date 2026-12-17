@@ -40,7 +40,8 @@ export function ExpensesPage({ state, currentAccount, t, onAddExpense, onDeleteE
 
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    const val = Number(amount) || 0;
+    const rawVal = Number(amount);
+    const val = Number.isFinite(rawVal) ? rawVal : 0;
     if (!title.trim() || val <= 0) return;
     onAddExpense({
       title,

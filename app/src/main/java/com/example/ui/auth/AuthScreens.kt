@@ -105,6 +105,7 @@ import com.example.utils.LocalAppStrings
 import com.example.utils.PasswordHasher
 import com.example.utils.ShopSettingsState
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 @Composable
 fun SplashScreen(onFinished: () -> Unit) {
@@ -113,9 +114,11 @@ fun SplashScreen(onFinished: () -> Unit) {
     val alpha = remember { Animatable(0f) }
 
     LaunchedEffect(Unit) {
-        scale.animateTo(1f, animationSpec = tween(500))
-        alpha.animateTo(1f, animationSpec = tween(400))
-        delay(800)
+        val sJob = launch { scale.animateTo(1f, animationSpec = tween(320)) }
+        val aJob = launch { alpha.animateTo(1f, animationSpec = tween(280)) }
+        sJob.join()
+        aJob.join()
+        delay(350)
         onFinished()
     }
 

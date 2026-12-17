@@ -4,6 +4,8 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Color as AndroidColor
+import android.graphics.Matrix
+import android.media.ExifInterface
 import android.net.Uri
 import android.util.Base64
 import android.util.LruCache
@@ -161,9 +163,46 @@ object ImageCompressionHelper {
             inSampleSize = sampleSize
             inPreferredConfig = Bitmap.Config.ARGB_8888
         }
-        return resolver.openInputStream(sourceUri)?.use { input ->
+        val bmp = resolver.openInputStream(sourceUri)?.use { input ->
             BitmapFactory.decodeStream(input, null, decodeOpts)
         } ?: throw IllegalStateException("Failed to decode image")
+
+        return applyExifOrientation(context, sourceUri, bmp)
+    }
+
+    private fun applyExifOrientation(context: Context, sourceUri: Uri, bitmap: Bitmap): Bitmap {
+        val orientation = runCatching {
+            context.contentResolver.openInputStream(sourceUri)?.use { input ->
+                ExifInterface(input).getAttributeInt(
+                    ExifInterface.TAG_ORIENTATION,
+                    ExifInterface.ORIENTATION_NORMAL
+                )
+            }
+        }.getOrNull() ?: ExifInterface.ORIENTATION_NORMAL
+
+        val matrix = Matrix()
+        when (orientation) {
+            ExifInterface.ORIENTATION_ROTATE_90 -> matrix.postRotate(90f)
+            ExifInterface.ORIENTATION_ROTATE_180 -> matrix.postRotate(180f)
+            ExifInterface.ORIENTATION_ROTATE_270 -> matrix.postRotate(270f)
+            ExifInterface.ORIENTATION_FLIP_HORIZONTAL -> matrix.preScale(-1f, 1f)
+            ExifInterface.ORIENTATION_FLIP_VERTICAL -> matrix.preScale(1f, -1f)
+            ExifInterface.ORIENTATION_TRANSPOSE -> {
+                matrix.postRotate(90f)
+                matrix.preScale(-1f, 1f)
+            }
+            ExifInterface.ORIENTATION_TRANSVERSE -> {
+                matrix.postRotate(270f)
+                matrix.preScale(-1f, 1f)
+            }
+            else -> return bitmap
+        }
+
+        val rotated = runCatching {
+            Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, matrix, true)
+        }.getOrNull() ?: return bitmap
+        if (rotated !== bitmap) bitmap.recycle()
+        return rotated
     }
 
     suspend fun compressBitmapToAvatarDataUrl(bitmap: Bitmap): Result<String> =
@@ -172,6 +211,24 @@ object ImageCompressionHelper {
                 encodeBitmapToCompactAvatarDataUrl(bitmap)
             }
         }
+
+    fun getCachedAvatarBitmap(photoData: String): ImageBitmap? {
+        if (photoData.isBlank()) return null
+        return avatarCache.get(dataUrlCacheKey(photoData))
+    }
+
+    suspend fun decodeAvatarBitmapSuspended(photoData: String): ImageBitmap? {
+        if (photoData.isBlank()) return null
+        val cacheKey = dataUrlCacheKey(photoData)
+        avatarCache.get(cacheKey)?.let { return it }
+        return withContext(Dispatchers.IO) {
+            avatarCache.get(cacheKey)?.let { return@withContext it }
+            val bmp = decodeBitmapFromDataUrl(photoData) ?: return@withContext null
+            val imageBmp = bmp.asImageBitmap()
+            avatarCache.put(cacheKey, imageBmp)
+            imageBmp
+        }
+    }
 
     fun decodeAvatarBitmapCached(photoData: String): ImageBitmap? {
         if (photoData.isBlank()) return null
@@ -189,6 +246,19 @@ object ImageCompressionHelper {
         val rawBase64 = dataUrl.substringAfter("base64,", "").ifBlank { return null }
         val bytes = runCatching { Base64.decode(rawBase64, Base64.DEFAULT) }.getOrNull() ?: return null
         return BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+    }
+
+    fun getCachedLogoBitmap(source: String): Bitmap? {
+        if (source.isBlank() || !source.startsWith("data:image/")) return null
+        return logoBitmapCache.get(dataUrlCacheKey(source))?.takeUnless { it.isRecycled }
+    }
+
+    suspend fun loadBitmapFromUriOrDataUrlSuspended(context: Context, source: String): Bitmap? {
+        if (source.isBlank()) return null
+        getCachedLogoBitmap(source)?.let { return it }
+        return withContext(Dispatchers.IO) {
+            loadBitmapFromUriOrDataUrl(context, source)
+        }
     }
 
     fun loadBitmapFromUriOrDataUrl(context: Context, source: String): Bitmap? {

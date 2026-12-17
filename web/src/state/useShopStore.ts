@@ -262,8 +262,14 @@ export function useShopStore() {
 
   const currentBalance = useCallback((entries: CashBookEntry[]) => {
     if (entries.length === 0) return 0;
-    return entries[0].balanceAfter;
+    const raw = Number(entries[0].balanceAfter);
+    return Number.isFinite(raw) ? raw : 0;
   }, []);
+
+  const fin = (val: unknown, fallback = 0): number => {
+    const n = Number(val);
+    return Number.isFinite(n) ? n : fallback;
+  };
 
   const upsertProduct = useCallback(
     (input: Omit<Product, 'uuid' | 'createdAt' | 'updatedAt' | 'syncStatus'> & { uuid?: string }) => {
@@ -272,6 +278,11 @@ export function useShopStore() {
         const existing = input.uuid ? prev.products.find((p) => p.uuid === input.uuid) : undefined;
         const product: Product = {
           ...input,
+          purchasePrice: Math.max(0, fin(input.purchasePrice, existing?.purchasePrice ?? 0)),
+          sellingPrice: Math.max(0, fin(input.sellingPrice, existing?.sellingPrice ?? 0)),
+          wholesalePrice: Math.max(0, fin(input.wholesalePrice, existing?.wholesalePrice ?? 0)),
+          currentStock: Math.max(0, Math.trunc(fin(input.currentStock, existing?.currentStock ?? 0))),
+          minStockAlert: Math.max(1, Math.trunc(fin(input.minStockAlert, existing?.minStockAlert ?? 5))),
           uuid: existing?.uuid ?? uid(),
           createdAt: existing?.createdAt ?? now,
           updatedAt: now,
@@ -320,16 +331,18 @@ export function useShopStore() {
 
   const adjustStock = useCallback(
     (productUuid: string, movementType: StockMovement['movementType'], deltaInput: number, notes: string) => {
+      const safeDelta = fin(deltaInput, 0);
+      if (safeDelta === 0) return;
       setState((prev) => {
         const prod = prev.products.find((p) => p.uuid === productUuid);
         if (!prod) return prev;
         const now = Date.now();
-        const absDelta = Math.abs(Math.trunc(deltaInput));
+        const absDelta = Math.abs(Math.trunc(safeDelta));
         const signedDelta =
           movementType === 'STOCK_OUT' || movementType === 'DAMAGED' || movementType === 'SALE'
             ? -absDelta
             : movementType === 'ADJUSTMENT'
-              ? Math.trunc(deltaInput)
+              ? Math.trunc(safeDelta)
               : absDelta;
         const stockBefore = prod.currentStock;
         const stockAfter = Math.max(0, stockBefore + signedDelta);
@@ -404,29 +417,33 @@ export function useShopStore() {
       const resolvedCustomerPhone = savedCustomerSnap?.phone ?? '';
 
       const items: SaleItem[] = params.cart.map((line) => {
-        const lineTotal = line.unitPrice * line.quantity;
-        const lineCost = line.product.purchasePrice * line.quantity;
+        const safeQty = Math.max(1, Math.trunc(fin(line.quantity, 1)));
+        const safeUnitPrice = Math.max(0, fin(line.unitPrice, 0));
+        const safePurchasePrice = Math.max(0, fin(line.product.purchasePrice, 0));
+        const lineTotal = safeUnitPrice * safeQty;
+        const lineCost = safePurchasePrice * safeQty;
         return {
           uuid: uid(),
           saleUuid,
           productUuid: line.product.uuid,
           productName: line.product.name,
           sku: line.product.sku,
-          quantity: line.quantity,
-          unitPrice: line.unitPrice,
-          purchasePrice: line.product.purchasePrice,
+          quantity: safeQty,
+          unitPrice: safeUnitPrice,
+          purchasePrice: safePurchasePrice,
           discount: 0,
           lineTotal,
           lineProfit: lineTotal - lineCost,
           warrantyPeriod: line.product.warrantyPeriod,
           serialOrImei: line.product.serialOrImei,
+          returnedQuantity: 0,
         };
       });
 
       const subtotal = items.reduce((sum, i) => sum + i.lineTotal, 0);
-      const discount = Math.max(0, Math.min(subtotal, params.discountAmount));
+      const discount = Math.max(0, Math.min(subtotal, fin(params.discountAmount, 0)));
       const grandTotal = Math.max(0, subtotal - discount);
-      const paid = Math.max(0, Math.min(grandTotal, params.paidAmount));
+      const paid = Math.max(0, Math.min(grandTotal, fin(params.paidAmount, 0)));
       const due = Math.max(0, grandTotal - paid);
       const totalPurchaseCost = items.reduce((sum, i) => sum + i.purchasePrice * i.quantity, 0);
       const grossProfit = grandTotal - totalPurchaseCost;
@@ -602,12 +619,13 @@ export function useShopStore() {
 
   const collectCustomerDue = useCallback(
     (customerUuid: string, amount: number, paymentMethod: string, notes: string) => {
-      if (amount <= 0) return;
+      const safeAmount = fin(amount, 0);
+      if (safeAmount <= 0) return;
       setState((prev) => {
         const cust = prev.customers.find((c) => c.uuid === customerUuid);
         if (!cust) return prev;
         const now = Date.now();
-        const collected = Math.min(amount, cust.totalDue > 0 ? cust.totalDue : amount);
+        const collected = Math.min(safeAmount, cust.totalDue > 0 ? cust.totalDue : safeAmount);
         const updatedCust: Customer = {
           ...cust,
           totalPaid: cust.totalPaid + collected,
@@ -662,6 +680,7 @@ export function useShopStore() {
 
   const addSupplier = useCallback(
     (input: { name: string; phone: string; address: string; companyName: string; totalDue?: number }) => {
+      const safeOpeningDue = Math.max(0, fin(input.totalDue, 0));
       setState((prev) => {
         const now = Date.now();
         const supplier: Supplier = {
@@ -670,9 +689,9 @@ export function useShopStore() {
           phone: input.phone.trim(),
           address: input.address.trim(),
           companyName: input.companyName.trim(),
-          totalPurchased: input.totalDue ?? 0,
+          totalPurchased: safeOpeningDue,
           totalPaid: 0,
-          totalDue: input.totalDue ?? 0,
+          totalDue: safeOpeningDue,
           createdAt: now,
           updatedAt: now,
           syncStatus: 'PENDING',
@@ -689,15 +708,16 @@ export function useShopStore() {
 
   const paySupplier = useCallback(
     (supplierUuid: string, amount: number, paymentMethod: string, notes: string) => {
-      if (amount <= 0) return;
+      const safeAmount = fin(amount, 0);
+      if (safeAmount <= 0) return;
       setState((prev) => {
         const sup = prev.suppliers.find((s) => s.uuid === supplierUuid);
         if (!sup) return prev;
         const now = Date.now();
         const updatedSup: Supplier = {
           ...sup,
-          totalPaid: sup.totalPaid + amount,
-          totalDue: Math.max(0, sup.totalDue - amount),
+          totalPaid: sup.totalPaid + safeAmount,
+          totalDue: Math.max(0, sup.totalDue - safeAmount),
           updatedAt: now,
           syncStatus: 'PENDING',
         };
@@ -708,7 +728,7 @@ export function useShopStore() {
           partyType: 'SUPPLIER',
           partyUuid: sup.uuid,
           partyName: sup.name,
-          amount,
+          amount: safeAmount,
           paymentMethod,
           customPaymentMethod: '',
           direction: 'OUT',
@@ -724,8 +744,8 @@ export function useShopStore() {
           sourceType: 'SUPPLIER_PAYMENT',
           referenceUuid: payment.uuid,
           description: `Paid supplier: ${sup.name}`,
-          amount,
-          balanceAfter: currentBalance(prev.cashBook) - amount,
+          amount: safeAmount,
+          balanceAfter: currentBalance(prev.cashBook) - safeAmount,
           entryDate: now,
           userId: prev.settings.operatorName,
           createdAt: now,
@@ -748,18 +768,19 @@ export function useShopStore() {
 
   const addCashBookManual = useCallback(
     (entryType: 'OPENING' | 'CASH_IN' | 'CASH_OUT', amount: number, description: string) => {
-      if (amount <= 0) return;
+      const safeAmount = fin(amount, 0);
+      if (safeAmount <= 0) return;
       setState((prev) => {
         const now = Date.now();
         const prevBal = currentBalance(prev.cashBook);
-        const nextBal = entryType === 'CASH_OUT' ? prevBal - amount : prevBal + amount;
+        const nextBal = entryType === 'CASH_OUT' ? prevBal - safeAmount : prevBal + safeAmount;
         const entry: CashBookEntry = {
           uuid: uid(),
           entryType,
           sourceType: 'MANUAL',
           referenceUuid: '',
           description,
-          amount,
+          amount: safeAmount,
           balanceAfter: nextBal,
           entryDate: now,
           userId: prev.settings.operatorName,
@@ -778,14 +799,15 @@ export function useShopStore() {
 
   const addExpense = useCallback(
     (input: { title: string; category: string; amount: number; paymentMethod: string; description: string }) => {
-      if (input.amount <= 0) return;
+      const safeAmount = fin(input.amount, 0);
+      if (safeAmount <= 0) return;
       setState((prev) => {
         const now = Date.now();
         const expense: Expense = {
           uuid: uid(),
           title: input.title.trim(),
           category: input.category,
-          amount: input.amount,
+          amount: safeAmount,
           expenseDate: now,
           paymentMethod: input.paymentMethod,
           customPaymentMethod: '',
@@ -938,7 +960,8 @@ export function useShopStore() {
       notes: string;
       entryDate?: number;
     }): TallyEntry | null => {
-      if (!(input.amount > 0)) return null;
+      const safeAmount = fin(input.amount, 0);
+      if (!(safeAmount > 0)) return null;
       const snapshot = stateRef.current;
       const personSnap = snapshot.tallyPersons.find((p) => p.uuid === input.personUuid);
       if (!personSnap) return null;
@@ -950,7 +973,7 @@ export function useShopStore() {
         personUuid: personSnap.uuid,
         personName: personSnap.name,
         entryType: input.entryType,
-        amount: input.amount,
+        amount: safeAmount,
         purpose: input.purpose.trim(),
         notes: input.notes.trim(),
         entryDate: stamp,
@@ -1143,7 +1166,8 @@ export function useShopStore() {
       notifyLowStock: boolean;
       applyToAllProducts: boolean;
     }) => {
-      const safeThreshold = Math.max(1, Math.min(9999, Math.trunc(params.defaultThreshold || 5)));
+      const safeRaw = Number.isFinite(params.defaultThreshold) ? params.defaultThreshold : 5;
+      const safeThreshold = Math.max(1, Math.min(9999, Math.trunc(safeRaw > 0 ? safeRaw : 5)));
       setState((prev) => {
         const now = Date.now();
         let products = prev.products;
@@ -1187,7 +1211,12 @@ export function useShopStore() {
       customers:
         incoming.customers && incoming.customers.length > 0 ? incoming.customers : prev.customers,
       suppliers: incoming.suppliers ?? prev.suppliers,
-      sales: incoming.sales ?? prev.sales,
+      sales: incoming.sales
+        ? incoming.sales.map((s) => ({
+            ...s,
+            items: Array.isArray(s.items) ? s.items : [],
+          }))
+        : prev.sales,
       payments: incoming.payments ?? prev.payments,
       expenses: incoming.expenses ?? prev.expenses,
       stockMovements: incoming.stockMovements ?? prev.stockMovements,

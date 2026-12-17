@@ -1,4 +1,4 @@
-const CACHE_NAME = 'mr-shop-shell-v1.9.8';
+const CACHE_NAME = 'mr-shop-shell-v1.9.9';
 const SHELL_ASSETS = ['/', '/index.html', '/icon.svg', '/manifest.webmanifest'];
 
 self.addEventListener('install', (event) => {

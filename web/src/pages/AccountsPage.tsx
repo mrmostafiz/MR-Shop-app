@@ -144,7 +144,8 @@ export function AccountsPage({
                   onSubmit={(e) => {
                     e.preventDefault();
                     const target = dueCustUuid || defaultDueCustUuid;
-                    const amt = Number(dueAmount) || 0;
+                    const rawAmt = Number(dueAmount);
+                    const amt = Number.isFinite(rawAmt) ? rawAmt : 0;
                     if (!target || amt <= 0) return;
                     onCollectDue(target, amt, 'CASH', 'Due payment');
                     setDueAmount('');
@@ -231,12 +232,13 @@ export function AccountsPage({
                   onSubmit={(e) => {
                     e.preventDefault();
                     if (!supName.trim()) return;
+                    const rawDue = Number(supDueInit);
                     onAddSupplier({
                       name: supName,
                       phone: supPhone,
                       address: '',
                       companyName: supCompany,
-                      totalDue: Number(supDueInit) || 0,
+                      totalDue: Number.isFinite(rawDue) && rawDue >= 0 ? rawDue : 0,
                     });
                     setSupName('');
                     setSupPhone('');
@@ -284,7 +286,8 @@ export function AccountsPage({
                   onSubmit={(e) => {
                     e.preventDefault();
                     const target = paySupUuid || state.suppliers[0].uuid;
-                    const amt = Number(paySupAmount) || 0;
+                    const rawAmt = Number(paySupAmount);
+                    const amt = Number.isFinite(rawAmt) ? rawAmt : 0;
                     if (amt <= 0) return;
                     onPaySupplier(target, amt, 'CASH', 'Supplier payment');
                     setPaySupAmount('');
@@ -363,7 +366,8 @@ export function AccountsPage({
             <form
               onSubmit={(e) => {
                 e.preventDefault();
-                const amt = Number(cashAmount) || 0;
+                const rawAmt = Number(cashAmount);
+                const amt = Number.isFinite(rawAmt) ? rawAmt : 0;
                 if (amt <= 0) return;
                 onAddCashManual(cashType, amt, cashDesc || cashType);
                 setCashAmount('');

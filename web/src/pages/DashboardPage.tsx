@@ -69,7 +69,8 @@ export function DashboardPage({
 
   function handleSaveThreshold(e: React.FormEvent) {
     e.preventDefault();
-    const parsed = Math.max(1, Math.min(9999, Math.trunc(Number(thresholdInput) || 5)));
+    const raw = Number(thresholdInput);
+    const parsed = Math.max(1, Math.min(9999, Math.trunc(Number.isFinite(raw) && raw > 0 ? raw : 5)));
     onUpdateThresholdSettings({
       defaultThreshold: parsed,
       useGlobalThreshold: useGlobalInput,

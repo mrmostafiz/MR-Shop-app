@@ -43,44 +43,137 @@ export function exportStateAsJson(state: ShopState): void {
   URL.revokeObjectURL(url);
 }
 
+function safeFiniteNumber(val: unknown, fallback = 0): number {
+  const n = Number(val);
+  return Number.isFinite(n) ? n : fallback;
+}
+
 export function parsePlainBackupJson(rawText: string): Partial<ShopState> {
   const parsed = JSON.parse(rawText) as Record<string, unknown>;
   const root = (parsed.data && typeof parsed.data === 'object' ? parsed.data : parsed) as Record<string, unknown>;
-  return {
-    products: Array.isArray(root.products) ? (root.products as ShopState['products']) : undefined,
-    customers: Array.isArray(root.customers) ? (root.customers as ShopState['customers']) : undefined,
-    suppliers: Array.isArray(root.suppliers) ? (root.suppliers as ShopState['suppliers']) : undefined,
-    sales: Array.isArray(root.sales) ? (root.sales as ShopState['sales']) : undefined,
-    payments: Array.isArray(root.payments) ? (root.payments as ShopState['payments']) : undefined,
-    expenses: Array.isArray(root.expenses) ? (root.expenses as ShopState['expenses']) : undefined,
-    stockMovements: Array.isArray(root.stockMovements)
-      ? (root.stockMovements as ShopState['stockMovements'])
-      : undefined,
-    cashBook: Array.isArray(root.cashBook) ? (root.cashBook as ShopState['cashBook']) : undefined,
-    tallyPersons: Array.isArray(root.tallyPersons)
-      ? (root.tallyPersons as ShopState['tallyPersons']).map((p) => ({
+
+  const rawSaleItems = Array.isArray(root.saleItems)
+    ? (root.saleItems as Array<Record<string, unknown>>)
+    : [];
+  const itemsBySaleUuid = new Map<string, ShopState['sales'][number]['items']>();
+  for (const rawItem of rawSaleItems) {
+    const saleUuid = typeof rawItem.saleUuid === 'string' ? rawItem.saleUuid : '';
+    if (!saleUuid) continue;
+    const list = itemsBySaleUuid.get(saleUuid) ?? [];
+    list.push({
+      uuid: typeof rawItem.uuid === 'string' && rawItem.uuid ? rawItem.uuid : `${saleUuid}_item_${list.length}`,
+      saleUuid,
+      productUuid: typeof rawItem.productUuid === 'string' ? rawItem.productUuid : '',
+      productName: typeof rawItem.productName === 'string' ? rawItem.productName : 'Product',
+      sku: typeof rawItem.sku === 'string' ? rawItem.sku : '',
+      quantity: safeFiniteNumber(rawItem.quantity, 1),
+      unitPrice: safeFiniteNumber(rawItem.unitPrice, 0),
+      purchasePrice: safeFiniteNumber(rawItem.purchasePrice, 0),
+      discount: safeFiniteNumber(rawItem.discount, 0),
+      lineTotal: safeFiniteNumber(rawItem.lineTotal, 0),
+      lineProfit: safeFiniteNumber(rawItem.lineProfit, 0),
+      warrantyPeriod: typeof rawItem.warrantyPeriod === 'string' ? rawItem.warrantyPeriod : '',
+      serialOrImei: typeof rawItem.serialOrImei === 'string' ? rawItem.serialOrImei : '',
+      returnedQuantity: safeFiniteNumber(rawItem.returnedQuantity, 0),
+    });
+    itemsBySaleUuid.set(saleUuid, list);
+  }
+
+  const normalizedSales = Array.isArray(root.sales)
+    ? (root.sales as Array<Record<string, unknown>>).map((rawSale) => {
+        const saleUuid = typeof rawSale.uuid === 'string' ? rawSale.uuid : '';
+        const attachedItems = Array.isArray(rawSale.items)
+          ? (rawSale.items as ShopState['sales'][number]['items'])
+          : (itemsBySaleUuid.get(saleUuid) ?? []);
+        return {
+          ...(rawSale as unknown as ShopState['sales'][number]),
+          subtotal: safeFiniteNumber(rawSale.subtotal, 0),
+          discountAmount: safeFiniteNumber(rawSale.discountAmount, 0),
+          grandTotal: safeFiniteNumber(rawSale.grandTotal, 0),
+          paidAmount: safeFiniteNumber(rawSale.paidAmount, 0),
+          dueAmount: safeFiniteNumber(rawSale.dueAmount, 0),
+          totalPurchaseCost: safeFiniteNumber(rawSale.totalPurchaseCost, 0),
+          grossProfit: safeFiniteNumber(rawSale.grossProfit, 0),
+          items: attachedItems,
+        };
+      })
+    : undefined;
+
+  const rawCashBook = Array.isArray(root.cashBook)
+    ? root.cashBook
+    : Array.isArray(root.cashBookEntries)
+      ? root.cashBookEntries
+      : undefined;
+
+  const normalizedTallyEntries = Array.isArray(root.tallyEntries)
+    ? (root.tallyEntries as ShopState['tallyEntries']).map((e) => ({
+        ...e,
+        amount: safeFiniteNumber(e.amount, 0),
+      }))
+    : undefined;
+
+  const normalizedTallyPersons = Array.isArray(root.tallyPersons)
+    ? (root.tallyPersons as ShopState['tallyPersons']).map((p) => {
+        const personEntries = normalizedTallyEntries
+          ? normalizedTallyEntries.filter((e) => e.personUuid === p.uuid)
+          : [];
+        const totalGiven =
+          personEntries.length > 0
+            ? personEntries.filter((e) => e.entryType === 'GIVEN').reduce((s, e) => s + e.amount, 0)
+            : safeFiniteNumber(p.totalGiven, 0);
+        const totalReceived =
+          personEntries.length > 0
+            ? personEntries.filter((e) => e.entryType === 'RECEIVED').reduce((s, e) => s + e.amount, 0)
+            : safeFiniteNumber(p.totalReceived, 0);
+        const maxDate =
+          personEntries.length > 0
+            ? personEntries.reduce((m, e) => Math.max(m, safeFiniteNumber(e.entryDate, 0)), 0)
+            : safeFiniteNumber(p.lastEntryAt, 0);
+        return {
           ...p,
           phone: p.phone ?? '',
           address: p.address ?? '',
           photoData: p.photoData ?? '',
           notes: p.notes ?? '',
-        }))
+          totalGiven,
+          totalReceived,
+          netBalance: totalGiven - totalReceived,
+          lastEntryAt: maxDate > 0 ? maxDate : safeFiniteNumber(p.lastEntryAt, 0),
+        };
+      })
+    : undefined;
+
+  return {
+    products: Array.isArray(root.products) ? (root.products as ShopState['products']) : undefined,
+    customers: Array.isArray(root.customers) ? (root.customers as ShopState['customers']) : undefined,
+    suppliers: Array.isArray(root.suppliers) ? (root.suppliers as ShopState['suppliers']) : undefined,
+    sales: normalizedSales,
+    payments: Array.isArray(root.payments) ? (root.payments as ShopState['payments']) : undefined,
+    expenses: Array.isArray(root.expenses) ? (root.expenses as ShopState['expenses']) : undefined,
+    stockMovements: Array.isArray(root.stockMovements)
+      ? (root.stockMovements as ShopState['stockMovements'])
       : undefined,
-    tallyEntries: Array.isArray(root.tallyEntries)
-      ? (root.tallyEntries as ShopState['tallyEntries'])
-      : undefined,
+    cashBook: rawCashBook as ShopState['cashBook'] | undefined,
+    tallyPersons: normalizedTallyPersons,
+    tallyEntries: normalizedTallyEntries,
     settings:
       root.settings && typeof root.settings === 'object'
         ? (() => {
             const s = root.settings as Record<string, unknown>;
+            const logoRaw =
+              typeof s.shopLogoData === 'string'
+                ? s.shopLogoData
+                : typeof s.shopLogoUri === 'string' && s.shopLogoUri.startsWith('data:image/')
+                  ? s.shopLogoUri
+                  : '';
             return {
               shopName: typeof s.shopName === 'string' ? s.shopName : 'MR Shop Electronics',
               shopPhone: typeof s.shopPhone === 'string' ? s.shopPhone : '',
               shopAddress: typeof s.shopAddress === 'string' ? s.shopAddress : '',
-              shopLogoData: typeof s.shopLogoData === 'string' ? s.shopLogoData : '',
+              shopLogoData: logoRaw,
               facebookPageUrl: typeof s.facebookPageUrl === 'string' ? s.facebookPageUrl : '',
               invoiceLanguage: s.invoiceLanguage === 'en' ? 'en' : 'bn',
-              settingsUpdatedAt: Number(s.settingsUpdatedAt ?? 0),
+              settingsUpdatedAt: safeFiniteNumber(s.settingsUpdatedAt, 0),
               language: s.language === 'en' ? 'en' : 'bn',
               appsScriptUrl: '',
               spreadsheetId: '',
@@ -88,7 +181,7 @@ export function parsePlainBackupJson(rawText: string): Partial<ShopState> {
               pinHash: '',
               operatorName: 'Admin',
               lastCloudSyncAt: 0,
-              defaultMinStockThreshold: Number(s.defaultMinStockThreshold ?? 5),
+              defaultMinStockThreshold: safeFiniteNumber(s.defaultMinStockThreshold, 5),
               useGlobalMinStockThreshold: Boolean(s.useGlobalMinStockThreshold),
               notifyLowStock: s.notifyLowStock !== false,
               dismissedLowStockSignature: '',

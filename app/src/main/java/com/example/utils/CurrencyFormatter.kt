@@ -9,46 +9,52 @@ import java.util.Locale
 
 object CurrencyFormatter {
     private val enSymbols = DecimalFormatSymbols(Locale.US)
-    private val decimalFormat = DecimalFormat("#,##0.##", enSymbols)
-    private val twoDecimalFormat = DecimalFormat("#,##0.00", enSymbols)
+    private val decimalFormatTl = ThreadLocal.withInitial { DecimalFormat("#,##0.##", enSymbols) }
+    private val twoDecimalFormatTl = ThreadLocal.withInitial { DecimalFormat("#,##0.00", enSymbols) }
 
     fun formatBdt(amount: Double, showDecimals: Boolean = false): String {
         val safe = if (amount.isNaN() || amount.isInfinite()) 0.0 else amount
-        val formatted = if (showDecimals || (safe % 1.0 != 0.0)) {
-            twoDecimalFormat.format(safe)
+        val formatter = if (showDecimals || (safe % 1.0 != 0.0)) {
+            twoDecimalFormatTl.get()!!
         } else {
-            decimalFormat.format(safe)
+            decimalFormatTl.get()!!
         }
-        return "৳ $formatted"
+        return "৳ ${formatter.format(safe)}"
     }
 
-    fun formatNumber(value: Int): String = decimalFormat.format(value)
+    fun formatNumber(value: Int): String = decimalFormatTl.get()!!.format(value)
 
-    fun formatNumber(value: Double): String = decimalFormat.format(value)
+    fun formatNumber(value: Double): String = decimalFormatTl.get()!!.format(value)
 }
 
 object DateTimeUtils {
+    private val bnLocale = Locale.forLanguageTag("bn-BD")
+    private val dateTimeBnTl = ThreadLocal.withInitial { SimpleDateFormat("dd MMM yyyy, hh:mm a", bnLocale) }
+    private val dateTimeEnTl = ThreadLocal.withInitial { SimpleDateFormat("dd MMM yyyy, hh:mm a", Locale.ENGLISH) }
+    private val dateBnTl = ThreadLocal.withInitial { SimpleDateFormat("dd MMM yyyy", bnLocale) }
+    private val dateEnTl = ThreadLocal.withInitial { SimpleDateFormat("dd MMM yyyy", Locale.ENGLISH) }
+    private val timeBnTl = ThreadLocal.withInitial { SimpleDateFormat("hh:mm a", bnLocale) }
+    private val timeEnTl = ThreadLocal.withInitial { SimpleDateFormat("hh:mm a", Locale.ENGLISH) }
+    private val shortDateEnTl = ThreadLocal.withInitial { SimpleDateFormat("dd/MM", Locale.ENGLISH) }
+    private val invoiceTsTl = ThreadLocal.withInitial { SimpleDateFormat("yyMMdd-HHmmss", Locale.US) }
+
     fun formatDateTime(timestamp: Long, language: AppLanguage): String {
-        val locale = if (language == AppLanguage.BANGLA) Locale("bn", "BD") else Locale.ENGLISH
-        val sdf = SimpleDateFormat("dd MMM yyyy, hh:mm a", locale)
+        val sdf = if (language == AppLanguage.BANGLA) dateTimeBnTl.get()!! else dateTimeEnTl.get()!!
         return sdf.format(Date(timestamp))
     }
 
     fun formatDate(timestamp: Long, language: AppLanguage): String {
-        val locale = if (language == AppLanguage.BANGLA) Locale("bn", "BD") else Locale.ENGLISH
-        val sdf = SimpleDateFormat("dd MMM yyyy", locale)
+        val sdf = if (language == AppLanguage.BANGLA) dateBnTl.get()!! else dateEnTl.get()!!
         return sdf.format(Date(timestamp))
     }
 
     fun formatTime(timestamp: Long, language: AppLanguage): String {
-        val locale = if (language == AppLanguage.BANGLA) Locale("bn", "BD") else Locale.ENGLISH
-        val sdf = SimpleDateFormat("hh:mm a", locale)
+        val sdf = if (language == AppLanguage.BANGLA) timeBnTl.get()!! else timeEnTl.get()!!
         return sdf.format(Date(timestamp))
     }
 
     fun formatShortDate(timestamp: Long): String {
-        val sdf = SimpleDateFormat("dd/MM", Locale.ENGLISH)
-        return sdf.format(Date(timestamp))
+        return shortDateEnTl.get()!!.format(Date(timestamp))
     }
 
     fun startOfToday(): Long {
@@ -90,8 +96,7 @@ object DateTimeUtils {
     }
 
     fun generateInvoiceNumber(): String {
-        val sdf = SimpleDateFormat("yyMMdd-HHmmss", Locale.US)
         val suffix = (10..99).random()
-        return "INV-${sdf.format(Date())}-$suffix"
+        return "INV-${invoiceTsTl.get()!!.format(Date())}-$suffix"
     }
 }

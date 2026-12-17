@@ -755,9 +755,10 @@ class ShopRepository(
                 }
 
                 val now = System.currentTimeMillis()
+                val effectiveUnitCost = if (unitCost.isFinite() && unitCost > 0.0) unitCost else product.purchasePrice
                 updatedProduct = product.copy(
                     currentStock = newStock,
-                    purchasePrice = if (movementType == StockMovementType.PURCHASE && unitCost > 0) unitCost else product.purchasePrice,
+                    purchasePrice = if (movementType == StockMovementType.PURCHASE && effectiveUnitCost > 0.0) effectiveUnitCost else product.purchasePrice,
                     updatedAt = now,
                     syncStatus = "PENDING"
                 )
@@ -772,7 +773,7 @@ class ShopRepository(
                     quantityDelta = delta,
                     stockBefore = product.currentStock,
                     stockAfter = newStock,
-                    unitCost = if (unitCost > 0) unitCost else product.purchasePrice,
+                    unitCost = effectiveUnitCost,
                     notes = notes,
                     userId = actor.uuid,
                     createdAt = now
@@ -783,8 +784,9 @@ class ShopRepository(
                 if (movementType == StockMovementType.PURCHASE && supplierId != null) {
                     val supplier = db.supplierDao().findById(supplierId)
                     if (supplier != null) {
-                        val totalPurchaseCost = quantity * unitCost
-                        val paid = paidToSupplier.coerceIn(0.0, totalPurchaseCost)
+                        val totalPurchaseCost = (quantity * effectiveUnitCost).coerceAtLeast(0.0)
+                        val safePaidToSupplier = if (paidToSupplier.isFinite()) paidToSupplier else 0.0
+                        val paid = safePaidToSupplier.coerceIn(0.0, totalPurchaseCost)
                         val due = (totalPurchaseCost - paid).coerceAtLeast(0.0)
                         val updatedSupplier = supplier.copy(
                             totalPurchased = supplier.totalPurchased + totalPurchaseCost,
@@ -859,20 +861,26 @@ class ShopRepository(
 
         return runCatching {
             val now = System.currentTimeMillis()
-            val subtotal = cartItems.sumOf { it.lineTotal }
-            val cleanDiscount = invoiceDiscount.coerceIn(0.0, subtotal)
+            val subtotal = cartItems.sumOf { it.lineTotal }.takeIf { it.isFinite() }?.coerceAtLeast(0.0) ?: 0.0
+            val safeDiscount = if (invoiceDiscount.isFinite()) invoiceDiscount else 0.0
+            val cleanDiscount = safeDiscount.coerceIn(0.0, subtotal)
             val grandTotal = (subtotal - cleanDiscount).coerceAtLeast(0.0)
-            val cleanPaid = paidAmount.coerceIn(0.0, grandTotal)
+            val safePaid = if (paidAmount.isFinite()) paidAmount else 0.0
+            val cleanPaid = safePaid.coerceIn(0.0, grandTotal)
             val dueAmount = (grandTotal - cleanPaid).coerceAtLeast(0.0)
-            val totalCost = cartItems.sumOf { it.lineCost }
+            val totalCost = cartItems.sumOf { it.lineCost }.takeIf { it.isFinite() }?.coerceAtLeast(0.0) ?: 0.0
             val grossProfit = grandTotal - totalCost
 
             lateinit var savedSale: SaleEntity
             val updatedProducts = mutableListOf<ProductEntity>()
 
             db.withTransaction {
-                // Resolve customer: saved dropdown selection OR manual/default walk-in (only save new customer if credit due > 0)
-                var customerEntity: CustomerEntity? = selectedCustomer
+                // Re-read customer inside transaction so concurrent due updates are never overwritten
+                var customerEntity: CustomerEntity? = selectedCustomer?.let { sel ->
+                    (if (sel.id > 0L) db.customerDao().findById(sel.id) else null)
+                        ?: sel.uuid.takeIf { it.isNotBlank() }?.let { db.customerDao().findByUuid(it) }
+                        ?: sel
+                }
                 val cleanManualName = manualCustomerName.trim()
                 val cleanManualPhone = manualCustomerPhone.trim()
                 if (customerEntity == null && cleanManualName.isNotBlank() && dueAmount > 0.0) {
@@ -891,7 +899,16 @@ class ShopRepository(
                 val finalCustomerPhone = customerEntity?.phone ?: cleanManualPhone
 
                 val saleUuid = UUID.randomUUID().toString()
-                val invoiceNumber = DateTimeUtils.generateInvoiceNumber()
+                var invoiceNumber = DateTimeUtils.generateInvoiceNumber()
+                var invAttempt = 0
+                while (db.saleDao().findByInvoiceNumber(invoiceNumber) != null && invAttempt < 12) {
+                    invAttempt++
+                    invoiceNumber = if (invAttempt < 8) {
+                        DateTimeUtils.generateInvoiceNumber()
+                    } else {
+                        "${DateTimeUtils.generateInvoiceNumber()}-$invAttempt"
+                    }
+                }
 
                 val sale = SaleEntity(
                     uuid = saleUuid,
@@ -1070,13 +1087,24 @@ class ShopRepository(
 
         return runCatching {
             val now = System.currentTimeMillis()
-            val unitNet = item.lineTotal / item.quantity.coerceAtLeast(1)
-            val refundAmount = unitNet * returnQty
-            val costRecovered = item.purchasePrice * returnQty
-            val profitReversed = refundAmount - costRecovered
 
             db.withTransaction {
-                val product = db.productDao().findById(item.productId)
+                val freshSale = db.saleDao().findSaleByUuid(sale.uuid)
+                    ?: db.saleDao().findById(sale.id)
+                    ?: sale
+                val freshItem = db.saleDao().findSaleItemByUuid(item.uuid) ?: item
+                val freshReturnable = (freshItem.quantity - freshItem.returnedQuantity).coerceAtLeast(0)
+                if (returnQty <= 0 || returnQty > freshReturnable) {
+                    throw IllegalArgumentException("Invalid return quantity")
+                }
+
+                val unitNet = freshItem.lineTotal / freshItem.quantity.coerceAtLeast(1)
+                val refundAmount = minOf(unitNet * returnQty, freshSale.grandTotal).coerceAtLeast(0.0)
+                val costRecovered = freshItem.purchasePrice * returnQty
+                val profitReversed = refundAmount - costRecovered
+
+                val product = (if (freshItem.productId > 0L) db.productDao().findById(freshItem.productId) else null)
+                    ?: freshItem.productUuid.takeIf { it.isNotBlank() }?.let { db.productDao().findByUuid(it) }
                 if (product != null) {
                     val updatedProduct = product.copy(
                         currentStock = product.currentStock + returnQty,
@@ -1094,9 +1122,9 @@ class ShopRepository(
                         quantityDelta = returnQty,
                         stockBefore = product.currentStock,
                         stockAfter = updatedProduct.currentStock,
-                        unitCost = item.purchasePrice,
-                        referenceUuid = sale.uuid,
-                        notes = "Return from ${sale.invoiceNumber}",
+                        unitCost = freshItem.purchasePrice,
+                        referenceUuid = freshSale.uuid,
+                        notes = "Return from ${freshSale.invoiceNumber}",
                         userId = actor.uuid,
                         createdAt = now
                     )
@@ -1104,19 +1132,19 @@ class ShopRepository(
                     enqueueSync("STOCK_HISTORY", mv.uuid, "UPSERT", SyncPayloadMapper.stockMovementToJson(mv), actor.uuid)
                 }
 
-                val updatedSaleItem = item.copy(returnedQuantity = item.returnedQuantity + returnQty)
+                val updatedSaleItem = freshItem.copy(returnedQuantity = freshItem.returnedQuantity + returnQty)
                 db.saleDao().updateSaleItem(updatedSaleItem)
                 enqueueSync("SALE_ITEMS", updatedSaleItem.uuid, "UPSERT", SyncPayloadMapper.saleItemToJson(updatedSaleItem), actor.uuid)
 
-                val newGrand = (sale.grandTotal - refundAmount).coerceAtLeast(0.0)
-                val dueReduction = minOf(sale.dueAmount, refundAmount)
+                val newGrand = (freshSale.grandTotal - refundAmount).coerceAtLeast(0.0)
+                val dueReduction = minOf(freshSale.dueAmount, refundAmount)
                 val cashRefund = (refundAmount - dueReduction).coerceAtLeast(0.0)
-                val updatedSale = sale.copy(
+                val updatedSale = freshSale.copy(
                     grandTotal = newGrand,
-                    dueAmount = (sale.dueAmount - dueReduction).coerceAtLeast(0.0),
-                    paidAmount = (sale.paidAmount - cashRefund).coerceAtLeast(0.0),
-                    totalPurchaseCost = (sale.totalPurchaseCost - costRecovered).coerceAtLeast(0.0),
-                    grossProfit = sale.grossProfit - profitReversed,
+                    dueAmount = (freshSale.dueAmount - dueReduction).coerceAtLeast(0.0),
+                    paidAmount = (freshSale.paidAmount - cashRefund).coerceAtLeast(0.0),
+                    totalPurchaseCost = (freshSale.totalPurchaseCost - costRecovered).coerceAtLeast(0.0),
+                    grossProfit = freshSale.grossProfit - profitReversed,
                     updatedAt = now
                 )
                 db.saleDao().upsertSale(updatedSale)
@@ -1125,36 +1153,35 @@ class ShopRepository(
                 if (cashRefund > 0) {
                     val refundPay = PaymentEntity(
                         referenceType = "REFUND",
-                        referenceUuid = sale.uuid,
+                        referenceUuid = freshSale.uuid,
                         partyType = "CUSTOMER",
-                        partyId = sale.customerId,
-                        partyName = sale.customerName,
+                        partyId = freshSale.customerId,
+                        partyName = freshSale.customerName,
                         amount = cashRefund,
                         paymentMethod = PaymentMethodType.CASH.name,
                         direction = "OUT",
-                        notes = "Return refund ${sale.invoiceNumber}",
+                        notes = "Return refund ${freshSale.invoiceNumber}",
                         userId = actor.uuid,
                         paymentDate = now
                     )
                     db.paymentDao().upsert(refundPay)
                     enqueueSync("PAYMENTS", refundPay.uuid, "UPSERT", SyncPayloadMapper.paymentToJson(refundPay), actor.uuid)
-                    appendCashBookEntryInternal("CASH_OUT", "REFUND", sale.uuid, "Return refund ${sale.invoiceNumber}", cashRefund, actor.uuid, now)
+                    appendCashBookEntryInternal("CASH_OUT", "REFUND", freshSale.uuid, "Return refund ${freshSale.invoiceNumber}", cashRefund, actor.uuid, now)
                 }
 
-                if (sale.customerId != null) {
-                    val cust = db.customerDao().findById(sale.customerId)
-                    if (cust != null) {
-                        val updatedCust = cust.copy(
-                            totalPurchase = (cust.totalPurchase - refundAmount).coerceAtLeast(0.0),
-                            totalPaid = (cust.totalPaid - cashRefund).coerceAtLeast(0.0),
-                            totalDue = (cust.totalDue - dueReduction).coerceAtLeast(0.0),
-                            updatedAt = now
-                        )
-                        db.customerDao().upsert(updatedCust)
-                        enqueueSync("CUSTOMERS", updatedCust.uuid, "UPSERT", SyncPayloadMapper.customerToJson(updatedCust), actor.uuid)
-                    }
+                val cust = freshSale.customerId?.let { db.customerDao().findById(it) }
+                    ?: freshSale.customerUuid.takeIf { it.isNotBlank() }?.let { db.customerDao().findByUuid(it) }
+                if (cust != null) {
+                    val updatedCust = cust.copy(
+                        totalPurchase = (cust.totalPurchase - refundAmount).coerceAtLeast(0.0),
+                        totalPaid = (cust.totalPaid - cashRefund).coerceAtLeast(0.0),
+                        totalDue = (cust.totalDue - dueReduction).coerceAtLeast(0.0),
+                        updatedAt = now
+                    )
+                    db.customerDao().upsert(updatedCust)
+                    enqueueSync("CUSTOMERS", updatedCust.uuid, "UPSERT", SyncPayloadMapper.customerToJson(updatedCust), actor.uuid)
                 }
-                logAuditInternal(actor, "SALE_RETURN", "SALES", sale.uuid, "Returned ${item.productName} x$returnQty")
+                logAuditInternal(actor, "SALE_RETURN", "SALES", freshSale.uuid, "Returned ${freshItem.productName} x$returnQty")
             }
             reconcileLowStockAlerts(sendSystemNotifications = false)
             syncManager.scheduleImmediateSync()
@@ -1174,6 +1201,9 @@ class ShopRepository(
     ): Result<ExpenseEntity> {
         if (!hasPermission(actor, AppPermission.MANAGE_EXPENSES)) {
             return Result.failure(SecurityException("Permission denied"))
+        }
+        if (!amount.isFinite() || amount <= 0.0) {
+            return Result.failure(IllegalArgumentException("Amount must be positive"))
         }
         return runCatching {
             val now = System.currentTimeMillis()
@@ -1289,13 +1319,16 @@ class ShopRepository(
         if (!hasPermission(actor, AppPermission.MANAGE_PAYMENTS) && !hasPermission(actor, AppPermission.CREATE_SALES)) {
             return Result.failure(SecurityException("Permission denied"))
         }
-        if (amount <= 0) return Result.failure(IllegalArgumentException("Amount must be positive"))
+        if (!amount.isFinite() || amount <= 0.0) return Result.failure(IllegalArgumentException("Amount must be positive"))
         return runCatching {
             val now = System.currentTimeMillis()
             lateinit var custName: String
+            lateinit var paymentUuid: String
+            var collectedAmount = 0.0
             db.withTransaction {
                 val cust = db.customerDao().findById(customerId) ?: throw IllegalStateException("Customer not found")
-                val collect = minOf(amount, cust.totalDue.coerceAtLeast(amount))
+                val collect = if (cust.totalDue > 0.0) minOf(amount, cust.totalDue) else amount
+                collectedAmount = collect
                 val updated = cust.copy(
                     totalPaid = cust.totalPaid + collect,
                     totalDue = (cust.totalDue - collect).coerceAtLeast(0.0),
@@ -1319,6 +1352,7 @@ class ShopRepository(
                     userId = actor.uuid,
                     paymentDate = now
                 )
+                paymentUuid = pay.uuid
                 db.paymentDao().upsert(pay)
                 enqueueSync("PAYMENTS", pay.uuid, "UPSERT", SyncPayloadMapper.paymentToJson(pay), actor.uuid)
 
@@ -1327,7 +1361,7 @@ class ShopRepository(
                 }
                 logAuditInternal(actor, "COLLECT_DUE", "CUSTOMERS", updated.uuid, "${updated.name}: $collect")
             }
-            createAlertIfAbsent("due_pay_${now / 1000}", "Payment Received", "$custName — ৳${amount.toInt()}", "DUE")
+            createAlertIfAbsent("due_pay_$paymentUuid", "Payment Received", "$custName — ৳${collectedAmount.toInt()}", "DUE")
             syncManager.scheduleImmediateSync()
         }
     }
@@ -1343,7 +1377,7 @@ class ShopRepository(
         if (!hasPermission(actor, AppPermission.MANAGE_PAYMENTS) && !hasPermission(actor, AppPermission.MANAGE_STOCK)) {
             return Result.failure(SecurityException("Permission denied"))
         }
-        if (amount <= 0) return Result.failure(IllegalArgumentException("Amount must be positive"))
+        if (!amount.isFinite() || amount <= 0.0) return Result.failure(IllegalArgumentException("Amount must be positive"))
         return runCatching {
             val now = System.currentTimeMillis()
             db.withTransaction {
@@ -1385,6 +1419,9 @@ class ShopRepository(
     suspend fun setOpeningCashAtomic(actor: UserEntity, amount: Double): Result<Unit> {
         if (!hasPermission(actor, AppPermission.MANAGE_PAYMENTS) && !hasPermission(actor, AppPermission.CHANGE_SETTINGS)) {
             return Result.failure(SecurityException("Permission denied"))
+        }
+        if (!amount.isFinite() || amount < 0.0) {
+            return Result.failure(IllegalArgumentException("Amount must be non-negative"))
         }
         return runCatching {
             val now = System.currentTimeMillis()
@@ -1924,7 +1961,7 @@ class ShopRepository(
         ) {
             return Result.failure(SecurityException("Permission denied"))
         }
-        if (amount <= 0.0) {
+        if (!amount.isFinite() || amount <= 0.0) {
             return Result.failure(IllegalArgumentException("Amount must be greater than zero"))
         }
         val cleanType = if (entryType.uppercase() == "RECEIVED") "RECEIVED" else "GIVEN"
