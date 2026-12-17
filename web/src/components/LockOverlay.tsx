@@ -57,7 +57,12 @@ export function LockOverlay({
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    const ok = await verifyPinFlexible(pin.trim(), pinHash);
+    const cleaned = pin.trim();
+    if (cleaned.length < 4) {
+      setError(t.invalidCredentialsMsg);
+      return;
+    }
+    const ok = await verifyPinFlexible(cleaned, pinHash);
     if (ok) {
       setError('');
       setPin('');
@@ -143,6 +148,7 @@ export function LockOverlay({
             <input
               type="password"
               inputMode="numeric"
+              required
               autoFocus
               minLength={4}
               maxLength={8}
@@ -157,7 +163,8 @@ export function LockOverlay({
 
             <button
               type="submit"
-              className="w-full rounded-xl bg-[#1565C0] py-3 text-sm font-bold text-white hover:bg-[#0D2B5C]"
+              disabled={pin.trim().length < 4}
+              className="w-full rounded-xl bg-[#1565C0] py-3 text-sm font-bold text-white hover:bg-[#0D2B5C] disabled:opacity-50"
             >
               {t.unlock}
             </button>

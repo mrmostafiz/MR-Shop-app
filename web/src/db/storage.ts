@@ -179,6 +179,7 @@ export function clearBusinessWorkspaceForShopSwitch(prev: ShopState): ShopState 
       lastCloudSyncAt: 0,
       settingsUpdatedAt: 0,
       dismissedLowStockSignature: '',
+      uploadedAuditMonths: [],
     },
   };
 }

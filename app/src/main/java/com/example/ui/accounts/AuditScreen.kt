@@ -205,8 +205,12 @@ fun AuditScreen(
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                     Button(
                         onClick = {
-                            val file = exportAuditPdfFile()
-                            PdfAndExportHelper.shareFile(context, file, "application/pdf")
+                            runCatching {
+                                val file = exportAuditPdfFile()
+                                PdfAndExportHelper.shareFile(context, file, "application/pdf")
+                            }.onFailure { err ->
+                                Toast.makeText(context, err.message ?: "PDF export failed", Toast.LENGTH_SHORT).show()
+                            }
                         },
                         colors = ButtonDefaults.buttonColors(containerColor = PrimaryBlue),
                         modifier = Modifier
@@ -219,8 +223,12 @@ fun AuditScreen(
                     }
                     OutlinedButton(
                         onClick = {
-                            val file = exportAuditPdfFile()
-                            PdfAndExportHelper.printPdfFile(context, file, "MR_Shop_Audit")
+                            runCatching {
+                                val file = exportAuditPdfFile()
+                                PdfAndExportHelper.printPdfFile(context, file, "MR_Shop_Audit")
+                            }.onFailure { err ->
+                                Toast.makeText(context, err.message ?: "Print failed", Toast.LENGTH_SHORT).show()
+                            }
                         },
                         modifier = Modifier.testTag("audit_print_pdf_button")
                     ) {
@@ -456,9 +464,11 @@ fun AuditScreen(
     }
 
     if (showDatePicker) {
+        val initialUtcStart = remember(customStartMs) { localMsToUtcMidnight(customStartMs) }
+        val initialUtcEnd = remember(customEndMs) { localMsToUtcMidnight(customEndMs) }
         val state = rememberDateRangePickerState(
-            initialSelectedStartDateMillis = customStartMs,
-            initialSelectedEndDateMillis = customEndMs
+            initialSelectedStartDateMillis = initialUtcStart,
+            initialSelectedEndDateMillis = initialUtcEnd
         )
         DatePickerDialog(
             onDismissRequest = { showDatePicker = false },
@@ -468,22 +478,8 @@ fun AuditScreen(
                         val s = state.selectedStartDateMillis
                         val e = state.selectedEndDateMillis ?: s
                         if (s != null && e != null) {
-                            val startCal = java.util.Calendar.getInstance().apply {
-                                timeInMillis = s
-                                set(java.util.Calendar.HOUR_OF_DAY, 0)
-                                set(java.util.Calendar.MINUTE, 0)
-                                set(java.util.Calendar.SECOND, 0)
-                                set(java.util.Calendar.MILLISECOND, 0)
-                            }
-                            val endCal = java.util.Calendar.getInstance().apply {
-                                timeInMillis = e
-                                set(java.util.Calendar.HOUR_OF_DAY, 23)
-                                set(java.util.Calendar.MINUTE, 59)
-                                set(java.util.Calendar.SECOND, 59)
-                                set(java.util.Calendar.MILLISECOND, 999)
-                            }
-                            customStartMs = startCal.timeInMillis
-                            customEndMs = endCal.timeInMillis
+                            customStartMs = utcMidnightToLocalDayBoundary(s, endOfDay = false)
+                            customEndMs = utcMidnightToLocalDayBoundary(e, endOfDay = true)
                             useCustomRange = true
                         }
                         showDatePicker = false
@@ -497,6 +493,36 @@ fun AuditScreen(
             DateRangePicker(state = state, modifier = Modifier.height(420.dp))
         }
     }
+}
+
+private fun localMsToUtcMidnight(localMs: Long): Long {
+    val localCal = java.util.Calendar.getInstance().apply { timeInMillis = localMs }
+    return java.util.Calendar.getInstance(java.util.TimeZone.getTimeZone("UTC")).apply {
+        clear()
+        set(
+            localCal.get(java.util.Calendar.YEAR),
+            localCal.get(java.util.Calendar.MONTH),
+            localCal.get(java.util.Calendar.DAY_OF_MONTH),
+            0,
+            0,
+            0
+        )
+    }.timeInMillis
+}
+
+private fun utcMidnightToLocalDayBoundary(utcMs: Long, endOfDay: Boolean): Long {
+    val utcCal = java.util.Calendar.getInstance(java.util.TimeZone.getTimeZone("UTC")).apply {
+        timeInMillis = utcMs
+    }
+    return java.util.Calendar.getInstance().apply {
+        set(java.util.Calendar.YEAR, utcCal.get(java.util.Calendar.YEAR))
+        set(java.util.Calendar.MONTH, utcCal.get(java.util.Calendar.MONTH))
+        set(java.util.Calendar.DAY_OF_MONTH, utcCal.get(java.util.Calendar.DAY_OF_MONTH))
+        set(java.util.Calendar.HOUR_OF_DAY, if (endOfDay) 23 else 0)
+        set(java.util.Calendar.MINUTE, if (endOfDay) 59 else 0)
+        set(java.util.Calendar.SECOND, if (endOfDay) 59 else 0)
+        set(java.util.Calendar.MILLISECOND, if (endOfDay) 999 else 0)
+    }.timeInMillis
 }
 
 @Composable

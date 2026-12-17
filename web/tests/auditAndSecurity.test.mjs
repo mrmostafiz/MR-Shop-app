@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { hashPin, isValidPinFormat, sha256HexSafe, verifyPinFlexible } from '../src/utils/passwordHash.ts';
 import { authenticateByPin, updateAccountPin } from '../src/utils/accountAuth.ts';
-import { completedMonthsNeedingReport, computeAuditReport } from '../src/utils/auditCalculations.ts';
+import { completedMonthsNeedingReport, computeAuditReport, getLastOneMonthRange } from '../src/utils/auditCalculations.ts';
 import { buildPdfFromJpegPages } from '../src/utils/pdfExportWeb.ts';
 import { createScannerStateMachine } from '../src/utils/hardwareScanner.ts';
 
@@ -221,4 +221,35 @@ test('v1.9.6 createScannerStateMachine accepts rapid HID burst and ignores slow 
   });
   sm.feed({ key: 'Enter', timestampMs: 1100 });
   assert.deepEqual(detected, ['890123456']);
+});
+
+test('v1.9.8 completedMonthsNeedingReport skips empty current-month or uninitialized shops', () => {
+  const nowMs = new Date(2026, 3, 5, 10, 0, 0).getTime(); // Apr 5, 2026
+  const currentMonthStart = new Date(2026, 3, 1, 9, 0, 0).getTime();
+  assert.deepEqual(
+    completedMonthsNeedingReport({
+      nowMs,
+      earliestActivityMs: currentMonthStart,
+      uploadedPeriods: [],
+    }),
+    []
+  );
+  assert.deepEqual(
+    completedMonthsNeedingReport({
+      nowMs,
+      earliestActivityMs: 0,
+      uploadedPeriods: [],
+    }),
+    []
+  );
+});
+
+test('v1.9.8 getLastOneMonthRange clamps month-end dates without overflowing into current month', () => {
+  // March 31, 2026 -> should start Feb 28, 2026 (not March 3)
+  const mar31 = new Date(2026, 2, 31, 15, 0, 0).getTime();
+  const { startMs } = getLastOneMonthRange(mar31);
+  const start = new Date(startMs);
+  assert.equal(start.getFullYear(), 2026);
+  assert.equal(start.getMonth(), 1); // February
+  assert.equal(start.getDate(), 28);
 });

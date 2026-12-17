@@ -263,7 +263,7 @@ class GoogleDriveApi(
     ): Result<String> {
         return runCatching {
             val escapedName = folderName.replace("'", "\\'")
-            val parentClause = if (!parentFolderId.isNullOrBlank()) "'$parentFolderId' in parents and " else ""
+            val parentClause = if (!parentFolderId.isNullOrBlank()) "'$parentFolderId' in parents and " else "'root' in parents and "
             val query = "${parentClause}name='$escapedName' and mimeType='$FOLDER_MIME' and trashed=false"
             val encodedQ = URLEncoder.encode(query, "UTF-8")
             val searchReq = Request.Builder()

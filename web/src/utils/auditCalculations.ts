@@ -119,9 +119,11 @@ export function computeAuditReport(params: {
 export function getLastOneMonthRange(nowMs = Date.now()): { startMs: number; endMs: number } {
   const end = new Date(nowMs);
   end.setHours(23, 59, 59, 999);
-  const start = new Date(nowMs);
-  start.setMonth(start.getMonth() - 1);
-  start.setHours(0, 0, 0, 0);
+  const year = end.getFullYear();
+  const monthIdx = end.getMonth();
+  const day = end.getDate();
+  const prevMonthLastDay = new Date(year, monthIdx, 0).getDate();
+  const start = new Date(year, monthIdx - 1, Math.min(day, prevMonthLastDay), 0, 0, 0, 0);
   return { startMs: start.getTime(), endMs: end.getTime() };
 }
 
@@ -150,6 +152,10 @@ export function completedMonthsNeedingReport(params: {
   earliestActivityMs: number;
   uploadedPeriods: ReadonlySet<string> | readonly string[];
 }): CompletedMonthPeriod[] {
+  if (!(params.earliestActivityMs > 0)) {
+    return [];
+  }
+
   const uploaded =
     params.uploadedPeriods instanceof Set
       ? params.uploadedPeriods
@@ -162,16 +168,14 @@ export function completedMonthsNeedingReport(params: {
   const lastCompletedTotalMonths = currentYear * 12 + currentMonthIdx - 1;
   const minAllowedTotalMonths = lastCompletedTotalMonths - 11;
 
-  let earliestTotalMonths = lastCompletedTotalMonths;
-  if (params.earliestActivityMs > 0) {
-    const ed = new Date(params.earliestActivityMs);
-    earliestTotalMonths = ed.getFullYear() * 12 + ed.getMonth();
+  const ed = new Date(params.earliestActivityMs);
+  const earliestTotalMonths = ed.getFullYear() * 12 + ed.getMonth();
+  if (earliestTotalMonths > lastCompletedTotalMonths) {
+    return [];
   }
 
   let startTotalMonths = earliestTotalMonths;
-  if (startTotalMonths > lastCompletedTotalMonths) {
-    startTotalMonths = lastCompletedTotalMonths;
-  } else if (startTotalMonths < minAllowedTotalMonths) {
+  if (startTotalMonths < minAllowedTotalMonths) {
     startTotalMonths = minAllowedTotalMonths;
   }
 

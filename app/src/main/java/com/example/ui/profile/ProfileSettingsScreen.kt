@@ -1347,7 +1347,7 @@ fun ProfileSettingsScreen(
             title = { Text(strings.appName, fontWeight = FontWeight.Bold) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("MR Shop v1.9.7 — Offline-First Electronics Retail & Wholesale Management")
+                    Text("MR Shop v1.9.8 — Offline-First Electronics Retail & Wholesale Management")
                     Text(
                         "Security & Cloud Architecture:\n" +
                             "• Local Room SQLite persistence with atomic transactions.\n" +
@@ -1549,7 +1549,11 @@ private fun UserManagementDialog(
                             val saveRes = repository.saveUser(actor, existing?.uuid, username, fullName, rawPassword.ifBlank { null }, role, perms, isActive)
                             saveRes.onSuccess {
                                 if (existing != null && cleanNewPin.isNotEmpty()) {
-                                    onSetUserPin(existing.uuid, cleanNewPin) {}
+                                    onSetUserPin(existing.uuid, cleanNewPin) { pinRes ->
+                                        pinRes.onFailure { err ->
+                                            Toast.makeText(context, err.message ?: strings.pinLengthError, Toast.LENGTH_SHORT).show()
+                                        }
+                                    }
                                 }
                                 showUserForm = false
                             }.onFailure { err ->

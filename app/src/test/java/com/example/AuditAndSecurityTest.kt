@@ -164,4 +164,28 @@ class AuditAndSecurityTest {
         assertEquals("Audit_Report_February_2026.pdf", pending[0].fileName)
         assertEquals("March 2026", pending[1].folderName)
     }
+
+    @Test
+    fun completedMonthsNeedingReportReturnsEmptyForCurrentMonthOrNoActivity() {
+        val zone = ZoneOffset.UTC
+        val nowMs = ZonedDateTime.of(2026, 4, 5, 10, 0, 0, 0, zone).toInstant().toEpochMilli()
+        val sameMonthMs = ZonedDateTime.of(2026, 4, 1, 8, 0, 0, 0, zone).toInstant().toEpochMilli()
+
+        assertTrue(
+            AuditReportHelper.completedMonthsNeedingReport(
+                nowMs = nowMs,
+                earliestActivityMs = sameMonthMs,
+                uploadedPeriods = emptySet(),
+                zone = zone
+            ).isEmpty()
+        )
+        assertTrue(
+            AuditReportHelper.completedMonthsNeedingReport(
+                nowMs = nowMs,
+                earliestActivityMs = 0L,
+                uploadedPeriods = emptySet(),
+                zone = zone
+            ).isEmpty()
+        )
+    }
 }

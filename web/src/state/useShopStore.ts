@@ -2663,6 +2663,7 @@ export function useShopStore() {
       ...state.sales.map((s) => s.saleDate),
       ...state.expenses.map((e) => e.expenseDate),
       ...state.stockMovements.map((m) => m.createdAt),
+      ...state.products.map((p) => p.createdAt),
     ].filter((n) => Number.isFinite(n) && n > 0);
     if (allDates.length === 0) return;
     const pending = completedMonthsNeedingReport({
@@ -2681,6 +2682,7 @@ export function useShopStore() {
     state.sales.length,
     state.expenses.length,
     state.stockMovements.length,
+    state.products.length,
     state.settings.uploadedAuditMonths,
     syncMonthlyDriveNow,
   ]);

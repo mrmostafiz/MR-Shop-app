@@ -112,16 +112,12 @@ object AuditReportHelper {
     ): List<CompletedMonthPeriod> {
         val currentYm = YearMonth.from(Instant.ofEpochMilli(nowMs).atZone(zone))
         val lastCompletedYm = currentYm.minusMonths(1)
-        val earliestYm = if (earliestActivityMs > 0L) {
-            YearMonth.from(Instant.ofEpochMilli(earliestActivityMs).atZone(zone))
-        } else {
-            lastCompletedYm
-        }
+        if (earliestActivityMs <= 0L) return emptyList()
+        val earliestYm = YearMonth.from(Instant.ofEpochMilli(earliestActivityMs).atZone(zone))
+        if (earliestYm.isAfter(lastCompletedYm)) return emptyList()
         // Cap lookback to max 12 completed months so new devices don't create empty years of reports
         val minAllowedYm = lastCompletedYm.minusMonths(11)
-        val startYm = if (earliestYm.isAfter(lastCompletedYm)) {
-            lastCompletedYm
-        } else if (earliestYm.isBefore(minAllowedYm)) {
+        val startYm = if (earliestYm.isBefore(minAllowedYm)) {
             minAllowedYm
         } else {
             earliestYm

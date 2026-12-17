@@ -90,6 +90,9 @@ export function StaffAndDeviceManager({
 
   // Invite / Edit Staff form state
   const [editorOpen, setEditorOpen] = useState(false);
+  const [editingOriginalInvite, setEditingOriginalInvite] = useState<ShopAccessInviteCloud | null>(
+    null
+  );
   const [staffEmail, setStaffEmail] = useState('');
   const [staffName, setStaffName] = useState('');
   const [role, setRole] = useState<'MANAGER' | 'SALES_STAFF'>('SALES_STAFF');
@@ -116,6 +119,7 @@ export function StaffAndDeviceManager({
   const pendingCount = invites.filter((i) => i.status === 'PENDING').length;
 
   function openNewInvite() {
+    setEditingOriginalInvite(null);
     setStaffEmail('');
     setStaffName('');
     setRole('SALES_STAFF');
@@ -126,6 +130,7 @@ export function StaffAndDeviceManager({
 
   function openEditInvite(inv: ShopAccessInviteCloud) {
     const normalizedRole = inv.role === 'MANAGER' ? 'MANAGER' : 'SALES_STAFF';
+    setEditingOriginalInvite(inv);
     setStaffEmail(inv.staffEmail);
     setStaffName(inv.staffName);
     setRole(normalizedRole);
@@ -141,17 +146,36 @@ export function StaffAndDeviceManager({
   async function handleSaveInvite(e: React.FormEvent) {
     e.preventDefault();
     setFormMsg('');
-    const res = await onInviteOrApproveStaff({
-      staffEmail: staffEmail.trim().toLowerCase(),
-      staffName: staffName.trim(),
-      role,
-      permissions:
-        permissions.length > 0 ? permissions : defaultPermissionsForRole(cloudRoleToWebRole(role)),
-      status: 'ACTIVE',
-    });
+    const normalizedEmail = staffEmail.trim().toLowerCase();
+    const resolvedPermissions =
+      permissions.length > 0 ? permissions : defaultPermissionsForRole(cloudRoleToWebRole(role));
+    const targetStatus =
+      editingOriginalInvite?.status === 'BLOCKED' || editingOriginalInvite?.status === 'REVOKED'
+        ? editingOriginalInvite.status
+        : 'ACTIVE';
+
+    const res =
+      editingOriginalInvite &&
+      normalizedEmail !== editingOriginalInvite.staffEmail.trim().toLowerCase()
+        ? await onChangeStaffGmailDirect({
+            oldInvite: editingOriginalInvite,
+            newStaffEmail: normalizedEmail,
+            staffName: staffName.trim(),
+            role,
+            permissions: resolvedPermissions,
+            status: targetStatus,
+          })
+        : await onInviteOrApproveStaff({
+            staffEmail: normalizedEmail,
+            staffName: staffName.trim(),
+            role,
+            permissions: resolvedPermissions,
+            status: targetStatus,
+          });
     if (!res.ok) {
       setFormMsg(res.error || 'Error');
     } else {
+      setEditingOriginalInvite(null);
       setEditorOpen(false);
     }
   }
