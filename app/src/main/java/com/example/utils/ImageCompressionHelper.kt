@@ -253,6 +253,12 @@ object ImageCompressionHelper {
         return logoBitmapCache.get(dataUrlCacheKey(source))?.takeUnless { it.isRecycled }
     }
 
+    fun getCachedQrBitmap(content: String, sizePx: Int = 256): Bitmap? {
+        val clean = content.trim()
+        if (clean.isEmpty()) return null
+        return qrBitmapCache.get("${sizePx}::$clean")?.takeUnless { it.isRecycled }
+    }
+
     suspend fun loadBitmapFromUriOrDataUrlSuspended(context: Context, source: String): Bitmap? {
         if (source.isBlank()) return null
         getCachedLogoBitmap(source)?.let { return it }

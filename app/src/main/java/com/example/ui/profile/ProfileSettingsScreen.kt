@@ -1370,7 +1370,7 @@ fun ProfileSettingsScreen(
             title = { Text(strings.appName, fontWeight = FontWeight.Bold) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("MR Shop v1.9.9 — Offline-First Electronics Retail & Wholesale Management")
+                    Text("MR Shop v1.9.10 — Offline-First Electronics Retail & Wholesale Management")
                     Text(
                         "Security & Cloud Architecture:\n" +
                             "• Local Room SQLite persistence with atomic transactions.\n" +

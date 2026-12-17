@@ -281,20 +281,24 @@ fun ProductsScreen(
                     }
                     OutlinedButton(
                         onClick = {
-                            val headers = listOf(
-                                "Name", "SKU", "Barcode", "Category", "Brand", "Model",
-                                "PurchasePrice", "SellingPrice", "WholesalePrice", "Stock", "MinAlert", "Warranty"
-                            )
-                            val rows = products.map {
-                                listOf(
-                                    it.name, it.sku, it.barcode, it.category, it.brand, it.modelNumber,
-                                    if (canViewProfit) it.purchasePrice.toString() else "-",
-                                    it.sellingPrice.toString(), it.wholesalePrice.toString(),
-                                    it.currentStock.toString(), it.minStockAlert.toString(), it.warrantyPeriod
-                                )
+                            scope.launch {
+                                val file = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                                    val headers = listOf(
+                                        "Name", "SKU", "Barcode", "Category", "Brand", "Model",
+                                        "PurchasePrice", "SellingPrice", "WholesalePrice", "Stock", "MinAlert", "Warranty"
+                                    )
+                                    val rows = products.map {
+                                        listOf(
+                                            it.name, it.sku, it.barcode, it.category, it.brand, it.modelNumber,
+                                            if (canViewProfit) it.purchasePrice.toString() else "-",
+                                            it.sellingPrice.toString(), it.wholesalePrice.toString(),
+                                            it.currentStock.toString(), it.minStockAlert.toString(), it.warrantyPeriod
+                                        )
+                                    }
+                                    PdfAndExportHelper.generateCsvFile(context, "mr_shop_products", headers, rows)
+                                }
+                                PdfAndExportHelper.shareFile(context, file, "text/csv")
                             }
-                            val file = PdfAndExportHelper.generateCsvFile(context, "mr_shop_products", headers, rows)
-                            PdfAndExportHelper.shareFile(context, file, "text/csv")
                         },
                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
                     ) {

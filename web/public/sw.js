@@ -1,4 +1,4 @@
-const CACHE_NAME = 'mr-shop-shell-v1.9.9';
+const CACHE_NAME = 'mr-shop-shell-v1.9.10';
 const SHELL_ASSETS = ['/', '/index.html', '/icon.svg', '/manifest.webmanifest'];
 
 self.addEventListener('install', (event) => {
@@ -36,6 +36,23 @@ self.addEventListener('fetch', (event) => {
           return res;
         })
         .catch(() => caches.match('/index.html'))
+    );
+    return;
+  }
+
+  if (url.pathname.startsWith('/assets/')) {
+    event.respondWith(
+      caches.open(CACHE_NAME).then((cache) =>
+        cache.match(req).then((cached) => {
+          if (cached) return cached;
+          return fetch(req).then((res) => {
+            if (res && res.status === 200) {
+              cache.put(req, res.clone()).catch(() => undefined);
+            }
+            return res;
+          });
+        })
+      )
     );
     return;
   }

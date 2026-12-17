@@ -281,19 +281,23 @@ private fun MrShopRoot(
     val tabStateHolder = rememberSaveableStateHolder()
 
     val strings = LocalAppStrings.current
-    val toggleLang = {
-        mainViewModel.setLanguage(
-            if (settings.language == AppLanguage.BANGLA) AppLanguage.ENGLISH else AppLanguage.BANGLA
-        )
+    val toggleLang = remember(mainViewModel, settings.language) {
+        {
+            mainViewModel.setLanguage(
+                if (settings.language == AppLanguage.BANGLA) AppLanguage.ENGLISH else AppLanguage.BANGLA
+            )
+        }
     }
 
-    val navItems = listOf(
-        Triple(MainTab.DASHBOARD, strings.navDashboard, Icons.Default.Dashboard),
-        Triple(MainTab.POS, strings.navPos, Icons.Default.PointOfSale),
-        Triple(MainTab.PRODUCTS, strings.navProducts, Icons.Default.Inventory),
-        Triple(MainTab.ACCOUNTS, strings.navAccounts, Icons.Default.AccountBalanceWallet),
-        Triple(MainTab.PROFILE, strings.navProfile, Icons.Default.Person)
-    )
+    val navItems = remember(strings) {
+        listOf(
+            Triple(MainTab.DASHBOARD, strings.navDashboard, Icons.Default.Dashboard),
+            Triple(MainTab.POS, strings.navPos, Icons.Default.PointOfSale),
+            Triple(MainTab.PRODUCTS, strings.navProducts, Icons.Default.Inventory),
+            Triple(MainTab.ACCOUNTS, strings.navAccounts, Icons.Default.AccountBalanceWallet),
+            Triple(MainTab.PROFILE, strings.navProfile, Icons.Default.Person)
+        )
+    }
 
     Box(modifier = Modifier.fillMaxSize()) {
         BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
@@ -357,8 +361,9 @@ private fun MrShopRoot(
                     AnimatedContent(
                         targetState = selectedTab,
                         transitionSpec = {
-                            fadeIn(animationSpec = tween(150)) togetherWith fadeOut(animationSpec = tween(110))
+                            fadeIn(animationSpec = tween(120)) togetherWith fadeOut(animationSpec = tween(90))
                         },
+                        contentKey = { it },
                         label = "main_tab_transition",
                         modifier = Modifier.weight(1f).fillMaxSize()
                     ) { activeTab ->

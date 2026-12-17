@@ -110,6 +110,7 @@ class MainViewModel(val repository: ShopRepository) : ViewModel() {
     val isOnline: StateFlow<Boolean> = repository.syncManager.isOnline
 
     val syncSummary: StateFlow<SyncSummary> = repository.syncSummaryFlow
+        .distinctUntilChanged()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), SyncSummary())
 
     val currentUser: StateFlow<UserEntity?> = combine(
@@ -118,7 +119,9 @@ class MainViewModel(val repository: ShopRepository) : ViewModel() {
     ) { prefsState, users ->
         val uuid = prefsState.loggedInUserUuid ?: return@combine null
         users.firstOrNull { it.uuid == uuid && it.isActive }
-    }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
+    }
+        .distinctUntilChanged()
+        .stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
     val users: StateFlow<List<UserEntity>> = repository.usersFlow
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
@@ -163,6 +166,7 @@ class MainViewModel(val repository: ShopRepository) : ViewModel() {
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     val unreadAlertsCount: StateFlow<Int> = repository.unreadAlertsCountFlow
+        .distinctUntilChanged()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 0)
 
     val driveBackups: StateFlow<List<DriveBackupRecordEntity>> = repository.driveBackupsFlow
@@ -191,14 +195,18 @@ class MainViewModel(val repository: ShopRepository) : ViewModel() {
                 UserRole.SALES_STAFF -> n.targetRole == "ALL" || n.targetRole == "SALES_STAFF"
             }
         }
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    }
+        .distinctUntilChanged()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     val unreadNoticesCount: StateFlow<Int> = combine(
         visibleNotices,
         settings
     ) { list, s ->
         list.count { it.uuid !in s.readNoticeUuids }
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 0)
+    }
+        .distinctUntilChanged()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 0)
 
     val isAdminCloudOwner: StateFlow<Boolean> = combine(
         currentUser,
@@ -208,7 +216,9 @@ class MainViewModel(val repository: ShopRepository) : ViewModel() {
             UserRole.fromName(user.role) == UserRole.ADMINISTRATOR &&
             (s.shopOwnerUid.isBlank() || s.shopOwnerUid == s.firebaseUid) &&
             s.cloudMemberRole !in listOf("MANAGER", "SALES_STAFF")
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)
+    }
+        .distinctUntilChanged()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)
 
     private val _currentDeviceId = MutableStateFlow("")
     val currentDeviceId: StateFlow<String> = _currentDeviceId.asStateFlow()
@@ -300,7 +310,7 @@ class MainViewModel(val repository: ShopRepository) : ViewModel() {
                     userEmail = fbUser.email,
                     userName = fbUser.displayName.ifBlank { fbUser.email.substringBefore("@") },
                     role = roleName,
-                    appVersion = "1.9.9",
+                    appVersion = "1.9.10",
                     customDeviceName = snap.cloudDeviceName
                 )
                 val needsSync = repository.db.syncQueueDao().countUnsyncedTotal() > 0 ||
@@ -690,7 +700,7 @@ class MainViewModel(val repository: ShopRepository) : ViewModel() {
         val snap = repository.prefs.getSnapshot()
         val res = repository.cloudAccess.resolveGoogleShopMembership(
             localShopName = snap.shopName,
-            appVersion = "1.9.9",
+            appVersion = "1.9.10",
             preferOwnShop = preferOwnShop,
             customDeviceName = snap.cloudDeviceName
         )
@@ -1290,7 +1300,7 @@ class MainViewModel(val repository: ShopRepository) : ViewModel() {
                         userEmail = user.email,
                         userName = user.displayName.ifBlank { snap.ownerName },
                         role = UserRole.ADMINISTRATOR.name,
-                        appVersion = "1.9.9",
+                        appVersion = "1.9.10",
                         customDeviceName = snap.cloudDeviceName
                     )
                     repository.prefs.setCloudShopSession(

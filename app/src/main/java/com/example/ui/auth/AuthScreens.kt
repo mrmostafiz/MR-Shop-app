@@ -114,11 +114,11 @@ fun SplashScreen(onFinished: () -> Unit) {
     val alpha = remember { Animatable(0f) }
 
     LaunchedEffect(Unit) {
-        val sJob = launch { scale.animateTo(1f, animationSpec = tween(320)) }
-        val aJob = launch { alpha.animateTo(1f, animationSpec = tween(280)) }
+        val sJob = launch { scale.animateTo(1f, animationSpec = tween(220)) }
+        val aJob = launch { alpha.animateTo(1f, animationSpec = tween(200)) }
         sJob.join()
         aJob.join()
-        delay(350)
+        delay(120)
         onFinished()
     }
 

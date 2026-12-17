@@ -48,7 +48,9 @@ import androidx.compose.material3.rememberDateRangePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -64,6 +66,7 @@ import com.example.data.entities.ExpenseEntity
 import com.example.data.entities.ProductEntity
 import com.example.data.entities.SaleEntity
 import com.example.data.entities.StockMovementEntity
+import com.example.domain.models.AuditReportData
 import com.example.domain.models.AuditReportHelper
 import com.example.domain.models.SyncSummary
 import com.example.ui.components.MrShopYellowHeader
@@ -80,6 +83,9 @@ import com.example.utils.LocalAppLanguage
 import com.example.utils.LocalAppStrings
 import com.example.utils.PdfAndExportHelper
 import com.example.utils.ShopSettingsState
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.File
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -109,26 +115,45 @@ fun AuditScreen(
     val activity = context as? FragmentActivity
     val strings = LocalAppStrings.current
     val language = LocalAppLanguage.current
+    val scope = rememberCoroutineScope()
 
     var useCustomRange by remember { mutableStateOf(false) }
     var showDatePicker by remember { mutableStateOf(false) }
+    var isPdfBusy by remember { mutableStateOf(false) }
     val defaultEnd = remember { DateTimeUtils.endOfToday() }
     val defaultStart = remember { DateTimeUtils.daysAgoStart(29) }
     var customStartMs by remember { mutableStateOf(defaultStart) }
     var customEndMs by remember { mutableStateOf(defaultEnd) }
 
-    val rangeStart = if (useCustomRange) customStartMs else DateTimeUtils.daysAgoStart(29)
-    val rangeEnd = if (useCustomRange) customEndMs else DateTimeUtils.endOfToday()
+    val rangeStart = if (useCustomRange) customStartMs else defaultStart
+    val rangeEnd = if (useCustomRange) customEndMs else defaultEnd
 
-    val audit = remember(products, sales, stockMovements, expenses, rangeStart, rangeEnd) {
-        AuditReportHelper.compute(
-            products = products,
-            sales = sales,
-            stockMovements = stockMovements,
-            expenses = expenses,
+    val audit by produceState(
+        initialValue = AuditReportData(
             startMs = rangeStart,
-            endMs = rangeEnd
-        )
+            endMs = rangeEnd,
+            stockedRows = emptyList(),
+            totalStockUnits = 0,
+            totalStockPurchaseValue = 0.0,
+            totalSales = 0.0,
+            totalPurchases = 0.0,
+            totalExpenses = 0.0,
+            grossProfit = 0.0,
+            netProfit = 0.0,
+            salesCount = 0
+        ),
+        products, sales, stockMovements, expenses, rangeStart, rangeEnd
+    ) {
+        value = withContext(Dispatchers.Default) {
+            AuditReportHelper.compute(
+                products = products,
+                sales = sales,
+                stockMovements = stockMovements,
+                expenses = expenses,
+                startMs = rangeStart,
+                endMs = rangeEnd
+            )
+        }
     }
 
     val consentLauncher = rememberLauncherForActivityResult(
@@ -139,14 +164,16 @@ fun AuditScreen(
         }
     }
 
-    fun exportAuditPdfFile(): File = PdfAndExportHelper.generateAuditReportPdf(
-        context = context,
-        fileName = "Audit_Report_${System.currentTimeMillis()}",
-        settings = settings,
-        language = language,
-        audit = audit,
-        canViewProfit = canViewProfit
-    )
+    suspend fun exportAuditPdfFile(): File = withContext(Dispatchers.IO) {
+        PdfAndExportHelper.generateAuditReportPdf(
+            context = context,
+            fileName = "Audit_Report_${System.currentTimeMillis()}",
+            settings = settings,
+            language = language,
+            audit = audit,
+            canViewProfit = canViewProfit
+        )
+    }
 
     Column(
         modifier = Modifier
@@ -201,15 +228,24 @@ fun AuditScreen(
             }
 
             // PDF Export & Monthly Drive Upload Actions
-            item {
+            item(key = "audit_actions", contentType = "actions") {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                     Button(
+                        enabled = !isPdfBusy,
                         onClick = {
-                            runCatching {
-                                val file = exportAuditPdfFile()
-                                PdfAndExportHelper.shareFile(context, file, "application/pdf")
-                            }.onFailure { err ->
-                                Toast.makeText(context, err.message ?: "PDF export failed", Toast.LENGTH_SHORT).show()
+                            if (isPdfBusy) return@Button
+                            isPdfBusy = true
+                            scope.launch {
+                                try {
+                                    runCatching {
+                                        val file = exportAuditPdfFile()
+                                        PdfAndExportHelper.shareFile(context, file, "application/pdf")
+                                    }.onFailure { err ->
+                                        Toast.makeText(context, err.message ?: "PDF export failed", Toast.LENGTH_SHORT).show()
+                                    }
+                                } finally {
+                                    isPdfBusy = false
+                                }
                             }
                         },
                         colors = ButtonDefaults.buttonColors(containerColor = PrimaryBlue),
@@ -217,17 +253,30 @@ fun AuditScreen(
                             .weight(1f)
                             .testTag("audit_download_pdf_button")
                     ) {
-                        Icon(Icons.Default.PictureAsPdf, contentDescription = null, modifier = Modifier.size(16.dp))
+                        if (isPdfBusy) {
+                            CircularProgressIndicator(strokeWidth = 2.dp, color = Color.White, modifier = Modifier.size(16.dp))
+                        } else {
+                            Icon(Icons.Default.PictureAsPdf, contentDescription = null, modifier = Modifier.size(16.dp))
+                        }
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(strings.downloadAuditPdf, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                     OutlinedButton(
+                        enabled = !isPdfBusy,
                         onClick = {
-                            runCatching {
-                                val file = exportAuditPdfFile()
-                                PdfAndExportHelper.printPdfFile(context, file, "MR_Shop_Audit")
-                            }.onFailure { err ->
-                                Toast.makeText(context, err.message ?: "Print failed", Toast.LENGTH_SHORT).show()
+                            if (isPdfBusy) return@OutlinedButton
+                            isPdfBusy = true
+                            scope.launch {
+                                try {
+                                    runCatching {
+                                        val file = exportAuditPdfFile()
+                                        PdfAndExportHelper.printPdfFile(context, file, "MR_Shop_Audit")
+                                    }.onFailure { err ->
+                                        Toast.makeText(context, err.message ?: "Print failed", Toast.LENGTH_SHORT).show()
+                                    }
+                                } finally {
+                                    isPdfBusy = false
+                                }
                             }
                         },
                         modifier = Modifier.testTag("audit_print_pdf_button")
@@ -323,7 +372,11 @@ fun AuditScreen(
             }
 
             if (audit.stockedRows.isNotEmpty()) {
-                items(audit.stockedRows, key = { it.productUuid }) { row ->
+                items(
+                    items = audit.stockedRows,
+                    key = { it.productUuid },
+                    contentType = { "audit_stock_row" }
+                ) { row ->
                     Card(
                         shape = RoundedCornerShape(10.dp),
                         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),

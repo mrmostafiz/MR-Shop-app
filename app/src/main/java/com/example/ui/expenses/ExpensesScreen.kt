@@ -55,6 +55,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
+import coil.request.ImageRequest
 import com.example.data.entities.ExpenseEntity
 import com.example.data.entities.UserEntity
 import com.example.data.repository.ShopRepository
@@ -147,7 +148,7 @@ fun ExpensesScreen(
                 verticalArrangement = Arrangement.spacedBy(12.dp),
                 modifier = Modifier.fillMaxSize()
             ) {
-                item {
+                item(contentType = "period_filters") {
                     Row(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         modifier = Modifier.horizontalScroll(rememberScrollState())
@@ -167,14 +168,18 @@ fun ExpensesScreen(
                     }
                 }
 
-                item {
+                item(contentType = "breakdown") {
                     CategoryBreakdownCard(
                         title = strings.expenseBreakdown,
                         items = categoryBreakdown
                     )
                 }
 
-                items(filteredExpenses, key = { it.id }) { exp ->
+                items(
+                    items = filteredExpenses,
+                    key = { it.id },
+                    contentType = { "expense_item" }
+                ) { exp ->
                     Card(
                         shape = RoundedCornerShape(14.dp),
                         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
@@ -186,8 +191,15 @@ fun ExpensesScreen(
                                 .padding(14.dp)
                         ) {
                             if (exp.receiptImageUri.isNotBlank()) {
+                                val receiptRequest = remember(context, exp.receiptImageUri) {
+                                    ImageRequest.Builder(context)
+                                        .data(exp.receiptImageUri)
+                                        .size(128)
+                                        .crossfade(120)
+                                        .build()
+                                }
                                 AsyncImage(
-                                    model = exp.receiptImageUri,
+                                    model = receiptRequest,
                                     contentDescription = exp.title,
                                     modifier = Modifier.size(44.dp)
                                 )

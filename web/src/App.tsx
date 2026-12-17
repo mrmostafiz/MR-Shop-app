@@ -1,4 +1,4 @@
-import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   BarChart3,
   Bell,
@@ -73,11 +73,11 @@ export function App() {
   const [pwBannerDismissed, setPwBannerDismissed] = useState(false);
   const bootLockCheckedRef = useRef(false);
 
-  function navigateTo(tab: NavTab, focusProductUuid?: string, showLowStock?: boolean) {
+  const navigateTo = useCallback((tab: NavTab, focusProductUuid?: string, showLowStock?: boolean) => {
     setStockFocusProductUuid(focusProductUuid);
     setStockFocusLowOnly(Boolean(showLowStock));
     setActiveTab(tab);
-  }
+  }, []);
 
   useEffect(() => {
     if (!store.loaded) return;
@@ -101,8 +101,34 @@ export function App() {
     }
   }, [store.currentAccount]);
 
+  useEffect(() => {
+    if (!store.loaded || !store.currentAccount) return;
+    const prefetch = () => {
+      void import('./pages/ProductsPage');
+      void import('./pages/StockPage');
+      void import('./pages/AccountsPage');
+      void import('./pages/TallyKhataPage');
+      void import('./pages/ExpensesPage');
+      void import('./pages/ReportsPage');
+      void import('./pages/AuditPage');
+      void import('./pages/SettingsPage');
+    };
+    const win = window as Window & {
+      requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
+      cancelIdleCallback?: (id: number) => void;
+    };
+    if (typeof win.requestIdleCallback === 'function') {
+      const id = win.requestIdleCallback(prefetch, { timeout: 1500 });
+      return () => {
+        if (typeof win.cancelIdleCallback === 'function') win.cancelIdleCallback(id);
+      };
+    }
+    const timer = window.setTimeout(prefetch, 900);
+    return () => window.clearTimeout(timer);
+  }, [store.loaded, store.currentAccount]);
+
   const lang = store.state.settings.language;
-  const t = getStrings(lang);
+  const t = useMemo(() => getStrings(lang), [lang]);
   const alertSummary = useMemo(
     () => evaluateInventoryAlerts(store.state.products, store.state.settings),
     [store.state.products, store.state.settings]

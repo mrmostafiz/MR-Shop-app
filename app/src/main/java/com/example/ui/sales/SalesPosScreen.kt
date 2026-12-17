@@ -1,5 +1,6 @@
 package com.example.ui.sales
 
+import android.graphics.Bitmap
 import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
@@ -46,6 +47,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenuBox
@@ -71,6 +73,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -129,8 +132,10 @@ import com.example.utils.LocalAppStrings
 import com.example.utils.PdfAndExportHelper
 import com.example.utils.ShopSettingsState
 import com.example.utils.stringsFor
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -1140,14 +1145,38 @@ fun InvoicePreviewDialog(
 ) {
     val context = LocalContext.current
     val strings = LocalAppStrings.current
+    val scope = rememberCoroutineScope()
     val invoiceLang = settings.invoiceLanguage
     val invStrings = remember(invoiceLang) { stringsFor(invoiceLang) }
-    val shopLogoBitmap = remember(settings.shopLogoUri) {
-        ImageCompressionHelper.loadBitmapFromUriOrDataUrl(context, settings.shopLogoUri)
+    val cachedLogo = remember(settings.shopLogoUri) {
+        ImageCompressionHelper.getCachedLogoBitmap(settings.shopLogoUri)
     }
-    val fbQrBitmap = remember(settings.facebookPageUrl) {
-        ImageCompressionHelper.generateQrBitmap(settings.facebookPageUrl, 220)
+    val shopLogoBitmap by produceState<Bitmap?>(initialValue = cachedLogo, settings.shopLogoUri) {
+        if (settings.shopLogoUri.isBlank()) {
+            value = null
+        } else if (cachedLogo != null) {
+            value = cachedLogo
+        } else {
+            value = withContext(Dispatchers.IO) {
+                ImageCompressionHelper.loadBitmapFromUriOrDataUrl(context, settings.shopLogoUri)
+            }
+        }
     }
+    val cachedQr = remember(settings.facebookPageUrl) {
+        ImageCompressionHelper.getCachedQrBitmap(settings.facebookPageUrl, 220)
+    }
+    val fbQrBitmap by produceState<Bitmap?>(initialValue = cachedQr, settings.facebookPageUrl) {
+        if (settings.facebookPageUrl.isBlank()) {
+            value = null
+        } else if (cachedQr != null) {
+            value = cachedQr
+        } else {
+            value = withContext(Dispatchers.Default) {
+                ImageCompressionHelper.generateQrBitmap(settings.facebookPageUrl, 220)
+            }
+        }
+    }
+    var isPdfBusy by remember { mutableStateOf(false) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -1161,9 +1190,10 @@ fun InvoicePreviewDialog(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier.weight(1f)
                 ) {
-                    if (shopLogoBitmap != null) {
+                    val logoBitmap = shopLogoBitmap
+                    if (logoBitmap != null) {
                         Image(
-                            bitmap = shopLogoBitmap.asImageBitmap(),
+                            bitmap = logoBitmap.asImageBitmap(),
                             contentDescription = settings.shopName,
                             contentScale = ContentScale.Crop,
                             modifier = Modifier
@@ -1240,9 +1270,11 @@ fun InvoicePreviewDialog(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                             modifier = Modifier.fillMaxWidth()
                         ) {
-                            if (shopLogoBitmap != null) {
+                            val logoBitmapHeader = shopLogoBitmap
+                            val qrBitmapHeader = fbQrBitmap
+                            if (logoBitmapHeader != null) {
                                 Image(
-                                    bitmap = shopLogoBitmap.asImageBitmap(),
+                                    bitmap = logoBitmapHeader.asImageBitmap(),
                                     contentDescription = settings.shopName,
                                     contentScale = ContentScale.Fit,
                                     modifier = Modifier
@@ -1253,7 +1285,7 @@ fun InvoicePreviewDialog(
                                 )
                             }
                             Column(
-                                horizontalAlignment = if (shopLogoBitmap != null || fbQrBitmap != null) {
+                                horizontalAlignment = if (logoBitmapHeader != null || qrBitmapHeader != null) {
                                     Alignment.CenterHorizontally
                                 } else {
                                     Alignment.Start
@@ -1265,14 +1297,14 @@ fun InvoicePreviewDialog(
                                     style = MaterialTheme.typography.titleSmall,
                                     fontWeight = FontWeight.ExtraBold,
                                     color = NavyInk,
-                                    textAlign = if (shopLogoBitmap != null || fbQrBitmap != null) TextAlign.Center else TextAlign.Start
+                                    textAlign = if (logoBitmapHeader != null || qrBitmapHeader != null) TextAlign.Center else TextAlign.Start
                                 )
                                 if (settings.shopAddress.isNotBlank()) {
                                     Text(
                                         settings.shopAddress,
                                         style = MaterialTheme.typography.labelSmall,
                                         color = NavyInk,
-                                        textAlign = if (shopLogoBitmap != null || fbQrBitmap != null) TextAlign.Center else TextAlign.Start
+                                        textAlign = if (logoBitmapHeader != null || qrBitmapHeader != null) TextAlign.Center else TextAlign.Start
                                     )
                                 }
                                 if (settings.shopPhone.isNotBlank()) {
@@ -1280,14 +1312,14 @@ fun InvoicePreviewDialog(
                                         "${invStrings.phoneNumber}: ${settings.shopPhone}",
                                         style = MaterialTheme.typography.labelSmall,
                                         color = NavyInk,
-                                        textAlign = if (shopLogoBitmap != null || fbQrBitmap != null) TextAlign.Center else TextAlign.Start
+                                        textAlign = if (logoBitmapHeader != null || qrBitmapHeader != null) TextAlign.Center else TextAlign.Start
                                     )
                                 }
                             }
-                            if (fbQrBitmap != null) {
+                            if (qrBitmapHeader != null) {
                                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                     Image(
-                                        bitmap = fbQrBitmap.asImageBitmap(),
+                                        bitmap = qrBitmapHeader.asImageBitmap(),
                                         contentDescription = invStrings.facebookPageQrLabel,
                                         modifier = Modifier
                                             .size(50.dp)
@@ -1318,9 +1350,10 @@ fun InvoicePreviewDialog(
                 }
 
                 Box(modifier = Modifier.fillMaxWidth()) {
-                    if (shopLogoBitmap != null) {
+                    val logoWatermark = shopLogoBitmap
+                    if (logoWatermark != null) {
                         Image(
-                            bitmap = shopLogoBitmap.asImageBitmap(),
+                            bitmap = logoWatermark.asImageBitmap(),
                             contentDescription = null,
                             contentScale = ContentScale.Fit,
                             modifier = Modifier
@@ -1393,9 +1426,20 @@ fun InvoicePreviewDialog(
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         OutlinedButton(
+                            enabled = !isPdfBusy,
                             onClick = {
-                                val pdf = PdfAndExportHelper.generateInvoicePdf(context, sale, items, settings, invoiceLang)
-                                PdfAndExportHelper.printPdfFile(context, pdf, sale.invoiceNumber)
+                                if (isPdfBusy) return@OutlinedButton
+                                isPdfBusy = true
+                                scope.launch {
+                                    try {
+                                        val pdf = withContext(Dispatchers.IO) {
+                                            PdfAndExportHelper.generateInvoicePdf(context, sale, items, settings, invoiceLang)
+                                        }
+                                        PdfAndExportHelper.printPdfFile(context, pdf, sale.invoiceNumber)
+                                    } finally {
+                                        isPdfBusy = false
+                                    }
+                                }
                             },
                             modifier = Modifier.weight(1f),
                             contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp)
@@ -1405,9 +1449,20 @@ fun InvoicePreviewDialog(
                             Text(strings.printInvoice, style = MaterialTheme.typography.labelSmall)
                         }
                         OutlinedButton(
+                            enabled = !isPdfBusy,
                             onClick = {
-                                val pdf = PdfAndExportHelper.generateInvoicePdf(context, sale, items, settings, invoiceLang)
-                                Toast.makeText(context, "PDF: ${pdf.name}", Toast.LENGTH_SHORT).show()
+                                if (isPdfBusy) return@OutlinedButton
+                                isPdfBusy = true
+                                scope.launch {
+                                    try {
+                                        val pdf = withContext(Dispatchers.IO) {
+                                            PdfAndExportHelper.generateInvoicePdf(context, sale, items, settings, invoiceLang)
+                                        }
+                                        Toast.makeText(context, "PDF: ${pdf.name}", Toast.LENGTH_SHORT).show()
+                                    } finally {
+                                        isPdfBusy = false
+                                    }
+                                }
                             },
                             modifier = Modifier.weight(1f),
                             contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp)
@@ -1417,14 +1472,33 @@ fun InvoicePreviewDialog(
                             Text(strings.downloadPdf, style = MaterialTheme.typography.labelSmall)
                         }
                         Button(
+                            enabled = !isPdfBusy,
                             onClick = {
-                                val pdf = PdfAndExportHelper.generateInvoicePdf(context, sale, items, settings, invoiceLang)
-                                PdfAndExportHelper.shareFile(context, pdf, "application/pdf")
+                                if (isPdfBusy) return@Button
+                                isPdfBusy = true
+                                scope.launch {
+                                    try {
+                                        val pdf = withContext(Dispatchers.IO) {
+                                            PdfAndExportHelper.generateInvoicePdf(context, sale, items, settings, invoiceLang)
+                                        }
+                                        PdfAndExportHelper.shareFile(context, pdf, "application/pdf")
+                                    } finally {
+                                        isPdfBusy = false
+                                    }
+                                }
                             },
                             modifier = Modifier.weight(1f),
                             contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp)
                         ) {
-                            Icon(Icons.Default.Share, contentDescription = null, modifier = Modifier.size(16.dp))
+                            if (isPdfBusy) {
+                                CircularProgressIndicator(
+                                    strokeWidth = 2.dp,
+                                    color = Color.White,
+                                    modifier = Modifier.size(14.dp)
+                                )
+                            } else {
+                                Icon(Icons.Default.Share, contentDescription = null, modifier = Modifier.size(16.dp))
+                            }
                             Spacer(modifier = Modifier.width(4.dp))
                             Text(strings.sharePdf, style = MaterialTheme.typography.labelSmall)
                         }

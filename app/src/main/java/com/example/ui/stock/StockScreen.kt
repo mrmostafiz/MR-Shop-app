@@ -167,7 +167,7 @@ fun StockScreen(
                 verticalArrangement = Arrangement.spacedBy(12.dp),
                 modifier = Modifier.fillMaxSize()
             ) {
-                item {
+                item(contentType = "kpi_row_1") {
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
                         KpiMetricCard(
                             title = strings.totalStockQty,
@@ -188,7 +188,7 @@ fun StockScreen(
                         )
                     }
                 }
-                item {
+                item(contentType = "kpi_row_2") {
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
                         if (canViewProfit) {
                             KpiMetricCard(
@@ -211,7 +211,7 @@ fun StockScreen(
                     }
                 }
 
-                item {
+                item(contentType = "filter_chips") {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         FilterChip(
                             selected = !showLowStockOnly,
@@ -227,7 +227,11 @@ fun StockScreen(
                 }
 
                 if (showLowStockOnly) {
-                    items(lowStockAlerts, key = { it.product.id }) { itemAlert ->
+                    items(
+                        items = lowStockAlerts,
+                        key = { it.product.id },
+                        contentType = { "low_stock_alert" }
+                    ) { itemAlert ->
                         val p = itemAlert.product
                         Card(
                             shape = RoundedCornerShape(14.dp),
@@ -262,7 +266,11 @@ fun StockScreen(
                         }
                     }
                 } else {
-                    items(movements, key = { it.id }) { mv ->
+                    items(
+                        items = movements,
+                        key = { it.id },
+                        contentType = { "stock_movement" }
+                    ) { mv ->
                         val type = StockMovementType.entries.firstOrNull { it.name == mv.movementType }
                             ?: StockMovementType.ADJUSTMENT
                         val isPositive = mv.quantityDelta >= 0

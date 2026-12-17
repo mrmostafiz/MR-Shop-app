@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { User } from 'firebase/auth';
 import {
   clearBusinessWorkspaceForShopSwitch,
@@ -219,10 +219,27 @@ export function useShopStore() {
 
   useEffect(() => {
     if (!loaded) return;
+    let idleId: number | null = null;
     const timer = window.setTimeout(() => {
-      void saveShopState(state);
+      const win = window as Window & {
+        requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
+        cancelIdleCallback?: (id: number) => void;
+      };
+      if (typeof win.requestIdleCallback === 'function') {
+        idleId = win.requestIdleCallback(() => {
+          void saveShopState(stateRef.current);
+        }, { timeout: 800 });
+      } else {
+        void saveShopState(state);
+      }
     }, 400);
-    return () => window.clearTimeout(timer);
+    return () => {
+      window.clearTimeout(timer);
+      const win = window as Window & { cancelIdleCallback?: (id: number) => void };
+      if (idleId !== null && typeof win.cancelIdleCallback === 'function') {
+        win.cancelIdleCallback(idleId);
+      }
+    };
   }, [state, loaded]);
 
   useEffect(() => {
@@ -2717,7 +2734,10 @@ export function useShopStore() {
   ]);
 
   // Immediate ~350ms debounced delta push whenever any PENDING mutation enters syncQueue while online
-  const pendingQueuedCount = state.syncQueue.filter((q) => q.status === 'PENDING').length;
+  const pendingQueuedCount = useMemo(
+    () => state.syncQueue.reduce((acc, q) => (q.status === 'PENDING' ? acc + 1 : acc), 0),
+    [state.syncQueue]
+  );
   const hasSheetsUrl = Boolean(state.settings.appsScriptUrl);
   useEffect(() => {
     if (!loaded || !isOnline || pendingQueuedCount === 0) return;
@@ -2798,84 +2818,169 @@ export function useShopStore() {
     executeDeltaPush,
   ]);
 
-  const currentAccount =
-    (state.accounts ?? []).find((a) => a.uuid === currentAccountUuid && a.isActive) ?? null;
+  const currentAccount = useMemo(
+    () => (state.accounts ?? []).find((a) => a.uuid === currentAccountUuid && a.isActive) ?? null,
+    [state.accounts, currentAccountUuid]
+  );
 
-  return {
-    state,
-    loaded,
-    isOnline,
-    firebaseUser,
-    currentAccount,
-    syncing,
-    syncNotice,
-    setSyncNotice,
-    pendingSyncCount: state.syncQueue.filter((q) => q.status !== 'SYNCED').length,
-    isOwnerSession,
-    effectiveOwnerUid,
-    isCloudAccessBlocked,
-    cloudDeviceStatus,
-    cloudSetupState,
-    cloudLookupLoading,
-    accessActionLoading,
-    ownerStaffInvites,
-    ownerDevices,
-    driveSyncing,
-    connectCloudGoogle,
-    openShopSetupModal,
-    dismissShopSetupModal,
-    startOwnCloudShop,
-    lookupCloudShop,
-    sendStaffJoinRequest,
-    refreshCloudAccessStatus,
-    cancelPendingCloudRequest,
-    signOutCloud,
-    disconnectAdminShop,
-    inviteOrApproveStaff,
-    removeStaffAccess,
-    updateDeviceStatus,
-    renameDevice,
-    removeDevice,
-    updateStaffPinDirect,
-    changeStaffGmailDirect,
-    publishNotice,
-    deleteNotice,
-    markVisibleNoticesRead,
-    upsertProduct,
-    deleteProduct,
-    adjustStock,
-    completeSale,
-    addCustomer,
-    collectCustomerDue,
-    addSupplier,
-    paySupplier,
-    addCashBookManual,
-    addExpense,
-    deleteExpense,
-    upsertTallyPerson,
-    deleteTallyPerson,
-    addTallyEntry,
-    deleteTallyEntry,
-    updateSettings,
-    saveShopProfile,
-    setInvoiceLanguage,
-    updateInventoryThresholdSettings,
-    restoreState,
-    loginWithPassword,
-    loginWithPin,
-    loginWithGoogle,
-    logoutAccount,
-    changeOwnPassword,
-    changeOwnPin,
-    completeMandatoryPinSetup,
-    verifyGmailForForgotPin,
-    resetPinAfterGmailVerify,
-    registerBiometric,
-    toggleBiometricLock,
-    saveStaffAccount,
-    deleteStaffAccount,
-    syncMonthlyDriveNow,
-    syncAllNow,
-    pullCloudOnly,
-  };
+  const pendingSyncCount = useMemo(
+    () => state.syncQueue.reduce((acc, q) => (q.status !== 'SYNCED' ? acc + 1 : acc), 0),
+    [state.syncQueue]
+  );
+
+  return useMemo(
+    () => ({
+      state,
+      loaded,
+      isOnline,
+      firebaseUser,
+      currentAccount,
+      syncing,
+      syncNotice,
+      setSyncNotice,
+      pendingSyncCount,
+      isOwnerSession,
+      effectiveOwnerUid,
+      isCloudAccessBlocked,
+      cloudDeviceStatus,
+      cloudSetupState,
+      cloudLookupLoading,
+      accessActionLoading,
+      ownerStaffInvites,
+      ownerDevices,
+      driveSyncing,
+      connectCloudGoogle,
+      openShopSetupModal,
+      dismissShopSetupModal,
+      startOwnCloudShop,
+      lookupCloudShop,
+      sendStaffJoinRequest,
+      refreshCloudAccessStatus,
+      cancelPendingCloudRequest,
+      signOutCloud,
+      disconnectAdminShop,
+      inviteOrApproveStaff,
+      removeStaffAccess,
+      updateDeviceStatus,
+      renameDevice,
+      removeDevice,
+      updateStaffPinDirect,
+      changeStaffGmailDirect,
+      publishNotice,
+      deleteNotice,
+      markVisibleNoticesRead,
+      upsertProduct,
+      deleteProduct,
+      adjustStock,
+      completeSale,
+      addCustomer,
+      collectCustomerDue,
+      addSupplier,
+      paySupplier,
+      addCashBookManual,
+      addExpense,
+      deleteExpense,
+      upsertTallyPerson,
+      deleteTallyPerson,
+      addTallyEntry,
+      deleteTallyEntry,
+      updateSettings,
+      saveShopProfile,
+      setInvoiceLanguage,
+      updateInventoryThresholdSettings,
+      restoreState,
+      loginWithPassword,
+      loginWithPin,
+      loginWithGoogle,
+      logoutAccount,
+      changeOwnPassword,
+      changeOwnPin,
+      completeMandatoryPinSetup,
+      verifyGmailForForgotPin,
+      resetPinAfterGmailVerify,
+      registerBiometric,
+      toggleBiometricLock,
+      saveStaffAccount,
+      deleteStaffAccount,
+      syncMonthlyDriveNow,
+      syncAllNow,
+      pullCloudOnly,
+    }),
+    [
+      state,
+      loaded,
+      isOnline,
+      firebaseUser,
+      currentAccount,
+      syncing,
+      syncNotice,
+      pendingSyncCount,
+      isOwnerSession,
+      effectiveOwnerUid,
+      isCloudAccessBlocked,
+      cloudDeviceStatus,
+      cloudSetupState,
+      cloudLookupLoading,
+      accessActionLoading,
+      ownerStaffInvites,
+      ownerDevices,
+      driveSyncing,
+      connectCloudGoogle,
+      openShopSetupModal,
+      dismissShopSetupModal,
+      startOwnCloudShop,
+      lookupCloudShop,
+      sendStaffJoinRequest,
+      refreshCloudAccessStatus,
+      cancelPendingCloudRequest,
+      signOutCloud,
+      disconnectAdminShop,
+      inviteOrApproveStaff,
+      removeStaffAccess,
+      updateDeviceStatus,
+      renameDevice,
+      removeDevice,
+      updateStaffPinDirect,
+      changeStaffGmailDirect,
+      publishNotice,
+      deleteNotice,
+      markVisibleNoticesRead,
+      upsertProduct,
+      deleteProduct,
+      adjustStock,
+      completeSale,
+      addCustomer,
+      collectCustomerDue,
+      addSupplier,
+      paySupplier,
+      addCashBookManual,
+      addExpense,
+      deleteExpense,
+      upsertTallyPerson,
+      deleteTallyPerson,
+      addTallyEntry,
+      deleteTallyEntry,
+      updateSettings,
+      saveShopProfile,
+      setInvoiceLanguage,
+      updateInventoryThresholdSettings,
+      restoreState,
+      loginWithPassword,
+      loginWithPin,
+      loginWithGoogle,
+      logoutAccount,
+      changeOwnPassword,
+      changeOwnPin,
+      completeMandatoryPinSetup,
+      verifyGmailForForgotPin,
+      resetPinAfterGmailVerify,
+      registerBiometric,
+      toggleBiometricLock,
+      saveStaffAccount,
+      deleteStaffAccount,
+      syncMonthlyDriveNow,
+      syncAllNow,
+      pullCloudOnly,
+    ]
+  );
 }

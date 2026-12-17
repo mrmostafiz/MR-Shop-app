@@ -311,8 +311,10 @@ fun CustomersSuppliersScreen(
     }
 
     historyCustomer?.let { cust ->
-        val custSales = sales.filter { it.customerId == cust.id }
-        val custPayments = payments.filter { it.partyType == "CUSTOMER" && it.partyId == cust.id }
+        val custSales = remember(cust.id, sales) { sales.filter { it.customerId == cust.id } }
+        val custDuePayments = remember(cust.id, payments) {
+            payments.filter { it.partyType == "CUSTOMER" && it.partyId == cust.id && it.referenceType == "DUE_COLLECTION" }
+        }
         AlertDialog(
             onDismissRequest = { historyCustomer = null },
             title = { Text("${cust.name} — ${strings.transactionHistory}", fontWeight = FontWeight.Bold) },
@@ -332,7 +334,7 @@ fun CustomersSuppliersScreen(
                                 Text(CurrencyFormatter.formatBdt(s.grandTotal), style = MaterialTheme.typography.labelMedium, color = PrimaryBlue)
                             }
                         }
-                        items(custPayments.filter { it.referenceType == "DUE_COLLECTION" }, key = { "cp_${it.id}" }) { p ->
+                        items(custDuePayments, key = { "cp_${it.id}" }) { p ->
                             Row(horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
                                 Column {
                                     Text(strings.collectDue, style = MaterialTheme.typography.labelMedium, color = ProfitEmerald)

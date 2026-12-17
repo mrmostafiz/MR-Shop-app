@@ -20,6 +20,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -210,19 +212,21 @@ fun DashboardScreen(
             }
 
             // Period Filter Chips
-            item {
+            item(key = "period_chips", contentType = "period_chips") {
+                val chips = remember(strings) {
+                    listOf(
+                        DashboardPeriod.TODAY to strings.filterToday,
+                        DashboardPeriod.LAST_7_DAYS to strings.filterLast7Days,
+                        DashboardPeriod.LAST_30_DAYS to strings.filterLast30Days,
+                        DashboardPeriod.THIS_MONTH to strings.filterThisMonth
+                    )
+                }
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     modifier = Modifier
                         .fillMaxWidth()
                         .horizontalScroll(rememberScrollState())
                 ) {
-                    val chips = listOf(
-                        DashboardPeriod.TODAY to strings.filterToday,
-                        DashboardPeriod.LAST_7_DAYS to strings.filterLast7Days,
-                        DashboardPeriod.LAST_30_DAYS to strings.filterLast30Days,
-                        DashboardPeriod.THIS_MONTH to strings.filterThisMonth
-                    )
                     chips.forEach { (period, label) ->
                         FilterChip(
                             selected = filter.period == period,
@@ -262,7 +266,7 @@ fun DashboardScreen(
             }
 
             // Quick Actions Row
-            item {
+            item(key = "quick_actions", contentType = "quick_actions") {
                 Text(
                     text = strings.quickActions,
                     style = MaterialTheme.typography.titleSmall,
@@ -290,7 +294,7 @@ fun DashboardScreen(
             }
 
             // Financial KPIs (Row 1)
-            item {
+            item(key = "kpi_row_1", contentType = "kpi_row") {
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                     modifier = Modifier.fillMaxWidth()
@@ -317,7 +321,7 @@ fun DashboardScreen(
             }
 
             // Financial KPIs (Row 2)
-            item {
+            item(key = "kpi_row_2", contentType = "kpi_row") {
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                     modifier = Modifier.fillMaxWidth()
@@ -354,7 +358,7 @@ fun DashboardScreen(
             }
 
             // Inventory Valuation KPIs
-            item {
+            item(key = "kpi_row_3", contentType = "kpi_row") {
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                     modifier = Modifier.fillMaxWidth()
@@ -380,7 +384,7 @@ fun DashboardScreen(
                 }
             }
 
-            item {
+            item(key = "kpi_row_4", contentType = "kpi_row") {
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                     modifier = Modifier.fillMaxWidth()
@@ -419,7 +423,7 @@ fun DashboardScreen(
             }
 
             // Sales vs Expenses Chart
-            item {
+            item(key = "sales_vs_expenses_chart", contentType = "chart") {
                 SalesVsExpensesChartCard(
                     title = strings.salesVsExpenses,
                     points = metrics.chartPoints
@@ -428,7 +432,7 @@ fun DashboardScreen(
 
             // Profit Trend Chart
             if (canViewProfit) {
-                item {
+                item(key = "profit_trend_chart", contentType = "chart") {
                     ProfitTrendChartCard(
                         title = strings.profitTrend,
                         points = metrics.chartPoints
@@ -437,7 +441,7 @@ fun DashboardScreen(
             }
 
             // Best Selling Products
-            item {
+            item(key = "best_selling", contentType = "summary_list") {
                 Card(
                     shape = RoundedCornerShape(16.dp),
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
@@ -705,8 +709,11 @@ fun DashboardScreen(
                             )
                         }
                     } else {
-                        items(alertSummary.items.size) { idx ->
-                            val item = alertSummary.items[idx]
+                        items(
+                            items = alertSummary.items,
+                            key = { "dash_alert_${it.product.id}" },
+                            contentType = { "threshold_alert" }
+                        ) { item ->
                             Surface(
                                 color = if (item.isOutOfStock) ExpenseCoralSoft else DueAmberSoft,
                                 shape = RoundedCornerShape(10.dp),
@@ -780,8 +787,11 @@ fun DashboardScreen(
                             )
                         }
                     } else {
-                        items(alerts.size) { index ->
-                            val a = alerts[index]
+                        items(
+                            items = alerts,
+                            key = { "notif_${it.id}" },
+                            contentType = { "app_alert" }
+                        ) { a ->
                             Column {
                                 Text(a.title, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
                                 Text(a.message, style = MaterialTheme.typography.bodySmall)
@@ -834,8 +844,11 @@ fun DashboardScreen(
                             .fillMaxWidth()
                             .height(340.dp)
                     ) {
-                        items(alertSummary.items.size) { idx ->
-                            val item = alertSummary.items[idx]
+                        itemsIndexed(
+                            items = alertSummary.items,
+                            key = { _, item -> "sheet_alert_${item.product.id}" },
+                            contentType = { _, _ -> "sheet_alert" }
+                        ) { idx, item ->
                             LowStockThresholdRow(
                                 alert = item,
                                 onClick = {
