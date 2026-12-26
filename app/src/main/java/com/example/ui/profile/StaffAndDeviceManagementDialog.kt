@@ -251,7 +251,7 @@ fun StaffAndDeviceManagementDialog(
                             )
                         } else {
                             LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                items(invites, key = { it.id.ifBlank { it.staffEmail } }) { inv ->
+                                items(invites, key = { it.id.ifBlank { it.staffEmail } }, contentType = { "staff_invite" }) { inv ->
                                     val roleEnum = UserRole.fromName(inv.role)
                                     val (stColor, stBg) = when (inv.status) {
                                         "ACTIVE" -> ProfitEmerald to ProfitEmeraldSoft
@@ -396,7 +396,7 @@ fun StaffAndDeviceManagementDialog(
                             )
                         } else {
                             LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                items(devices, key = { it.deviceId.ifBlank { it.id } }) { dev ->
+                                items(devices, key = { it.deviceId.ifBlank { it.id } }, contentType = { "registered_device" }) { dev ->
                                     val isCurrent = dev.deviceId == currentDeviceId
                                     val isBlocked = dev.status in listOf("BLOCKED", "REVOKED")
                                     val (stColor, stBg) = when (dev.status) {

@@ -89,6 +89,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.fragment.app.FragmentActivity
 import coil.compose.AsyncImage
+import coil.request.ImageRequest
 import com.example.R
 import com.example.auth.BiometricAuthHelper
 import com.example.auth.BiometricOutcome
@@ -338,8 +339,15 @@ fun ProfileSettingsScreen(
                                     .clip(CircleShape)
                             )
                         } else if (settings.shopLogoUri.isNotBlank()) {
+                            val logoRequest = remember(settings.shopLogoUri, context) {
+                                ImageRequest.Builder(context)
+                                    .data(settings.shopLogoUri)
+                                    .size(192)
+                                    .crossfade(120)
+                                    .build()
+                            }
                             AsyncImage(
-                                model = settings.shopLogoUri,
+                                model = logoRequest,
                                 contentDescription = settings.shopName,
                                 contentScale = ContentScale.Crop,
                                 modifier = Modifier
@@ -1194,7 +1202,7 @@ fun ProfileSettingsScreen(
             title = { Text(strings.syncHistory, fontWeight = FontWeight.Bold) },
             text = {
                 LazyColumn(modifier = Modifier.height(340.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    items(syncQueue, key = { it.id }) { ev ->
+                    items(syncQueue, key = { it.id }, contentType = { "sync_event" }) { ev ->
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceBetween,
@@ -1448,7 +1456,7 @@ private fun UserManagementDialog(
         },
         text = {
             LazyColumn(modifier = Modifier.height(340.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                items(users, key = { it.uuid }) { u ->
+                items(users, key = { it.uuid }, contentType = { "user_row" }) { u ->
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier

@@ -245,12 +245,13 @@ object ImageCompressionHelper {
         if (!dataUrl.startsWith("data:image/")) return null
         val rawBase64 = dataUrl.substringAfter("base64,", "").ifBlank { return null }
         val bytes = runCatching { Base64.decode(rawBase64, Base64.DEFAULT) }.getOrNull() ?: return null
-        return BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+        return runCatching { BitmapFactory.decodeByteArray(bytes, 0, bytes.size) }.getOrNull()
     }
 
     fun getCachedLogoBitmap(source: String): Bitmap? {
-        if (source.isBlank() || !source.startsWith("data:image/")) return null
-        return logoBitmapCache.get(dataUrlCacheKey(source))?.takeUnless { it.isRecycled }
+        if (source.isBlank()) return null
+        val key = if (source.startsWith("data:image/")) dataUrlCacheKey(source) else source
+        return logoBitmapCache.get(key)?.takeUnless { it.isRecycled }
     }
 
     fun getCachedQrBitmap(content: String, sizePx: Int = 256): Bitmap? {
@@ -267,6 +268,27 @@ object ImageCompressionHelper {
         }
     }
 
+    private fun computeInSampleSize(width: Int, height: Int, maxDimension: Int): Int {
+        var sampleSize = 1
+        val maxSide = maxOf(width, height)
+        if (maxSide > maxDimension) {
+            while ((maxSide / sampleSize) > maxDimension * 2) {
+                sampleSize *= 2
+            }
+        }
+        return sampleSize
+    }
+
+    private fun decodeBoundedStream(openStream: () -> java.io.InputStream?, maxDimension: Int = 512): Bitmap? {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        openStream()?.use { BitmapFactory.decodeStream(it, null, bounds) }
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+        val sampleOpts = BitmapFactory.Options().apply {
+            inSampleSize = computeInSampleSize(bounds.outWidth, bounds.outHeight, maxDimension)
+        }
+        return openStream()?.use { BitmapFactory.decodeStream(it, null, sampleOpts) }
+    }
+
     fun loadBitmapFromUriOrDataUrl(context: Context, source: String): Bitmap? {
         if (source.isBlank()) return null
         if (source.startsWith("data:image/")) {
@@ -278,21 +300,28 @@ object ImageCompressionHelper {
             logoBitmapCache.put(cacheKey, decoded)
             return decoded
         }
-        return runCatching {
+        logoBitmapCache.get(source)?.let { cached ->
+            if (!cached.isRecycled) return cached
+        }
+        val decoded = runCatching {
             val uri = Uri.parse(source)
-            if (uri.scheme == "file" && uri.path != null) {
-                BitmapFactory.decodeFile(uri.path)
+            val filePath = uri.path
+            if (uri.scheme == "file" && !filePath.isNullOrBlank()) {
+                val file = java.io.File(filePath)
+                decodeBoundedStream({ file.inputStream() })
             } else {
-                context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it) }
+                decodeSampledBitmap(context, uri, 512)
             }
-        }.getOrNull()
+        }.getOrNull() ?: return null
+        logoBitmapCache.put(source, decoded)
+        return decoded
     }
 
     fun generateQrBitmap(content: String, sizePx: Int = 256): Bitmap? {
         val clean = content.trim()
         if (clean.isEmpty()) return null
         val cacheKey = "${sizePx}::$clean"
-        qrBitmapCache.get(cacheKey)?.let { return it }
+        qrBitmapCache.get(cacheKey)?.takeUnless { it.isRecycled }?.let { return it }
         return runCatching {
             val hints = mapOf(
                 EncodeHintType.ERROR_CORRECTION to ErrorCorrectionLevel.M,

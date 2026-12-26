@@ -331,8 +331,18 @@ export function BarcodeScannerModal({
           }
         }
 
+        if (!active || !videoRef.current) {
+          stream.getTracks().forEach((tr) => tr.stop());
+          return;
+        }
+
         videoRef.current.srcObject = stream;
         await videoRef.current.play();
+
+        if (!active || !videoRef.current) {
+          stream.getTracks().forEach((tr) => tr.stop());
+          return;
+        }
 
         if (navigator.mediaDevices.enumerateDevices) {
           navigator.mediaDevices
@@ -423,13 +433,19 @@ export function BarcodeScannerModal({
               }
             }
           });
+          let cropBusy = false;
           fallbackTimerId = window.setInterval(() => {
-            if (!active || document.hidden || !videoRef.current || videoRef.current.readyState < 2) return;
-            const zxingHit = decodeCenterCropWithZxing(videoRef.current, cropCanvas, zxingReader);
-            if (zxingHit) {
-              dispatchCandidates([zxingHit]);
+            if (cropBusy || !active || document.hidden || !videoRef.current || videoRef.current.readyState < 2) return;
+            cropBusy = true;
+            try {
+              const zxingHit = decodeCenterCropWithZxing(videoRef.current, cropCanvas, zxingReader);
+              if (zxingHit) {
+                dispatchCandidates([zxingHit]);
+              }
+            } finally {
+              cropBusy = false;
             }
-          }, 260);
+          }, 420);
         }
       } catch (err) {
         setError(err instanceof Error ? err.message : 'Camera permission denied');

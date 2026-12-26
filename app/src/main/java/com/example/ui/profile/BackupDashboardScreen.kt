@@ -518,7 +518,7 @@ fun BackupDashboardScreen(
                     Text(strings.noDataYet)
                 } else {
                     LazyColumn(modifier = Modifier.height(320.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        items(completedBackups, key = { it.uuid }) { rec ->
+                        items(completedBackups, key = { it.uuid }, contentType = { "backup_record" }) { rec ->
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -568,7 +568,7 @@ fun BackupDashboardScreen(
                     Text(strings.noDataYet)
                 } else {
                     LazyColumn(modifier = Modifier.height(340.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        items(driveBackups, key = { it.uuid }) { rec ->
+                        items(driveBackups, key = { it.uuid }, contentType = { "drive_backup_record" }) { rec ->
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
                                 modifier = Modifier.fillMaxWidth()

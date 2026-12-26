@@ -1,4 +1,5 @@
 const crypto = require('crypto');
+const fs = require('fs');
 const path = require('path');
 const { app, BrowserWindow, ipcMain, session, shell } = require('electron');
 const { startOfflineServer } = require('./server.cjs');
@@ -141,6 +142,7 @@ async function ensureOfflineServer() {
 async function createMainWindow() {
   await ensureOfflineServer();
 
+  const iconPath = path.join(__dirname, 'build', process.platform === 'win32' ? 'icon.ico' : 'icon.png');
   mainWindow = new BrowserWindow({
     width: 1280,
     height: 820,
@@ -150,7 +152,7 @@ async function createMainWindow() {
     title: 'MR Shop',
     backgroundColor: '#F6F7FA',
     autoHideMenuBar: true,
-    icon: path.join(__dirname, 'build', process.platform === 'win32' ? 'icon.ico' : 'icon.png'),
+    ...(fs.existsSync(iconPath) ? { icon: iconPath } : {}),
     webPreferences: {
       preload: path.join(__dirname, 'preload.cjs'),
       contextIsolation: true,
@@ -193,11 +195,11 @@ async function createMainWindow() {
     }
   });
 
-  await mainWindow.loadURL(appOrigin);
-
   mainWindow.on('closed', () => {
     mainWindow = null;
   });
+
+  await mainWindow.loadURL(appOrigin);
 }
 
 app.whenReady().then(() => {

@@ -475,7 +475,7 @@ fun DriveBackupCard(
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                         modifier = Modifier.height(340.dp)
                     ) {
-                        items(driveBackups, key = { it.uuid }) { rec ->
+                        items(driveBackups, key = { it.uuid }, contentType = { "drive_backup_row" }) { rec ->
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.SpaceBetween,

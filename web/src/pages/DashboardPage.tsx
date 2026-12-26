@@ -82,7 +82,13 @@ export function DashboardPage({
 
   const alertSummary = useMemo(
     () => evaluateInventoryAlerts(state.products, state.settings),
-    [state.products, state.settings]
+    [
+      state.products,
+      state.settings.defaultMinStockThreshold,
+      state.settings.useGlobalMinStockThreshold,
+      state.settings.notifyLowStock,
+      state.settings.dismissedLowStockSignature,
+    ]
   );
 
   const { todaySales, netProfit, totalDue, cashBalance, days, chartMax } = useMemo(() => {

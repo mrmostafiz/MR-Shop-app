@@ -16,14 +16,14 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.FactCheck
+import androidx.compose.material.icons.automirrored.filled.ReceiptLong
 import androidx.compose.material.icons.filled.AccountBalanceWallet
 import androidx.compose.material.icons.filled.Assessment
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Book
-import androidx.compose.material.icons.filled.FactCheck
 import androidx.compose.material.icons.filled.Inventory2
 import androidx.compose.material.icons.filled.People
-import androidx.compose.material.icons.filled.ReceiptLong
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
@@ -118,7 +118,7 @@ fun AccountsHubScreen(
                     )
                     HubTile(
                         title = strings.expensesTitle,
-                        icon = Icons.Default.ReceiptLong,
+                        icon = Icons.AutoMirrored.Filled.ReceiptLong,
                         color = ExpenseCoral,
                         bg = ExpenseCoralSoft,
                         tag = "hub_expenses",
@@ -185,7 +185,7 @@ fun AccountsHubScreen(
                         )
                         HubTile(
                             title = strings.auditTitle,
-                            icon = Icons.Default.FactCheck,
+                            icon = Icons.AutoMirrored.Filled.FactCheck,
                             color = PrimaryBlue,
                             bg = PrimaryBlueContainer,
                             tag = "hub_audit",

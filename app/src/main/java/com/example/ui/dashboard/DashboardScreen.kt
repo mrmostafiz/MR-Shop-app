@@ -26,6 +26,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ReceiptLong
+import androidx.compose.material.icons.automirrored.filled.TrendingUp
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AddBox
 import androidx.compose.material.icons.filled.AttachMoney
@@ -39,11 +41,9 @@ import androidx.compose.material.icons.filled.MoneyOff
 import androidx.compose.material.icons.filled.People
 import androidx.compose.material.icons.filled.PointOfSale
 import androidx.compose.material.icons.filled.QrCodeScanner
-import androidx.compose.material.icons.filled.ReceiptLong
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.ShoppingBag
 import androidx.compose.material.icons.filled.Sync
-import androidx.compose.material.icons.filled.TrendingUp
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.WarningAmber
 import androidx.compose.material3.AlertDialog
@@ -287,7 +287,7 @@ fun DashboardScreen(
                         QuickActionPill(strings.addProduct, Icons.Default.AddBox, ProfitEmerald, onNavigateToAddProduct)
                     }
                     if (canManageExpenses) {
-                        QuickActionPill(strings.addExpense, Icons.Default.ReceiptLong, ExpenseCoral, onNavigateToExpenses)
+                        QuickActionPill(strings.addExpense, Icons.AutoMirrored.Filled.ReceiptLong, ExpenseCoral, onNavigateToExpenses)
                     }
                     QuickActionPill(strings.syncNow, Icons.Default.Sync, StockCyan, onSyncNow)
                 }
@@ -339,7 +339,7 @@ fun DashboardScreen(
                         KpiMetricCard(
                             title = strings.profitLabel,
                             value = CurrencyFormatter.formatBdt(metrics.netProfitTotal),
-                            icon = Icons.Default.TrendingUp,
+                            icon = Icons.AutoMirrored.Filled.TrendingUp,
                             accentColor = if (metrics.netProfitTotal >= 0) ProfitEmerald else ExpenseCoral,
                             accentBg = if (metrics.netProfitTotal >= 0) ProfitEmeraldSoft else ExpenseCoralSoft,
                             modifier = Modifier.weight(1f)

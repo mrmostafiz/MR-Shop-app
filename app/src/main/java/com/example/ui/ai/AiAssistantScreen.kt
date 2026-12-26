@@ -326,7 +326,7 @@ fun AiAssistantScreen(
                 }
             }
 
-            items(messages, key = { it.id }) { msg ->
+            items(messages, key = { it.id }, contentType = { if (it.isUser) "user_msg" else "ai_msg" }) { msg ->
                 val isUser = msg.isUser
                 Row(
                     horizontalArrangement = if (isUser) Arrangement.End else Arrangement.Start,

@@ -36,7 +36,13 @@ export function StockPage({
   );
   const alertSummary = useMemo(
     () => evaluateInventoryAlerts(state.products, state.settings),
-    [state.products, state.settings]
+    [
+      state.products,
+      state.settings.defaultMinStockThreshold,
+      state.settings.useGlobalMinStockThreshold,
+      state.settings.notifyLowStock,
+      state.settings.dismissedLowStockSignature,
+    ]
   );
 
   const [selectedUuid, setSelectedUuid] = useState(
@@ -46,6 +52,7 @@ export function StockPage({
   const [qty, setQty] = useState('1');
   const [notes, setNotes] = useState('');
   const [showLowStockOnly, setShowLowStockOnly] = useState(initialLowStockOnly);
+  const [visibleMovements, setVisibleMovements] = useState(80);
 
   useEffect(() => {
     if (focusProductUuid || initialLowStockOnly) {
@@ -234,7 +241,7 @@ export function StockPage({
         <div className="rounded-2xl border border-gray-200 bg-white p-5 shadow-sm">
           <h2 className="mb-3 text-sm font-extrabold text-[#0D2B5C]">{t.movementHistory}</h2>
           <div className="space-y-2 max-h-[420px] overflow-y-auto pr-1">
-            {state.stockMovements.slice(0, 80).map((m) => (
+            {state.stockMovements.slice(0, visibleMovements).map((m) => (
               <div
                 key={m.uuid}
                 className="flex items-center justify-between rounded-xl border border-gray-100 bg-gray-50/70 px-3.5 py-2.5 text-xs"
@@ -275,6 +282,15 @@ export function StockPage({
                 </div>
               </div>
             ))}
+            {state.stockMovements.length > visibleMovements && (
+              <button
+                type="button"
+                onClick={() => setVisibleMovements((n) => n + 80)}
+                className="w-full rounded-xl border border-gray-200 bg-gray-50 py-2 text-xs font-bold text-[#1565C0] hover:bg-gray-100"
+              >
+                +{Math.min(80, state.stockMovements.length - visibleMovements)} ({state.stockMovements.length - visibleMovements} more)
+              </button>
+            )}
             {state.stockMovements.length === 0 && (
               <p className="py-8 text-center text-xs text-gray-500">No stock movements recorded yet.</p>
             )}

@@ -222,7 +222,10 @@ export function ProductsPage({ state, currentAccount, t, onSaveProduct, onDelete
           )}
           <select
             value={categoryFilter}
-            onChange={(e) => setCategoryFilter(e.target.value)}
+            onChange={(e) => {
+              setCategoryFilter(e.target.value);
+              setVisibleLimit(60);
+            }}
             className="rounded-xl border border-gray-200 bg-gray-50 px-3 py-2 text-xs font-semibold text-gray-700"
           >
             {categories.map((cat) => (

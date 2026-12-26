@@ -202,7 +202,7 @@ fun CashBookAndDueScreen(
                             }
                         }
                     }
-                    items(cashBookEntries, key = { it.id }) { entry ->
+                    items(cashBookEntries, key = { it.id }, contentType = { "cash_entry" }) { entry ->
                         val isIn = entry.entryType == "CASH_IN" || entry.entryType == "OPENING"
                         Card(
                             shape = RoundedCornerShape(14.dp),
@@ -241,7 +241,7 @@ fun CashBookAndDueScreen(
                             fontWeight = FontWeight.Bold
                         )
                     }
-                    items(dueCustomers, key = { "c_${it.id}" }) { cust ->
+                    items(dueCustomers, key = { "c_${it.id}" }, contentType = { "due_customer" }) { cust ->
                         Card(
                             shape = RoundedCornerShape(14.dp),
                             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
@@ -274,7 +274,7 @@ fun CashBookAndDueScreen(
                             fontWeight = FontWeight.Bold
                         )
                     }
-                    items(dueSuppliers, key = { "s_${it.id}" }) { sup ->
+                    items(dueSuppliers, key = { "s_${it.id}" }, contentType = { "due_supplier" }) { sup ->
                         Card(
                             shape = RoundedCornerShape(14.dp),
                             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
@@ -306,7 +306,7 @@ fun CashBookAndDueScreen(
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                     modifier = Modifier.fillMaxSize()
                 ) {
-                    items(payments, key = { it.id }) { pay ->
+                    items(payments, key = { it.id }, contentType = { "payment_row" }) { pay ->
                         val isIn = pay.direction == "IN"
                         Card(
                             shape = RoundedCornerShape(14.dp),

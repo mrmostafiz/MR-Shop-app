@@ -131,7 +131,13 @@ export function App() {
   const t = useMemo(() => getStrings(lang), [lang]);
   const alertSummary = useMemo(
     () => evaluateInventoryAlerts(store.state.products, store.state.settings),
-    [store.state.products, store.state.settings]
+    [
+      store.state.products,
+      store.state.settings.defaultMinStockThreshold,
+      store.state.settings.useGlobalMinStockThreshold,
+      store.state.settings.notifyLowStock,
+      store.state.settings.dismissedLowStockSignature,
+    ]
   );
 
   const visibleNotices = useMemo(

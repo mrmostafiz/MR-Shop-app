@@ -204,7 +204,7 @@ fun NoticeCenterDialog(
                             .fillMaxWidth()
                             .height(340.dp)
                     ) {
-                        items(notices, key = { it.uuid }) { notice ->
+                        items(notices, key = { it.uuid }, contentType = { "notice_card" }) { notice ->
                             val unread = notice.uuid !in readNoticeUuids
                             val targetLabel = when (notice.targetRole) {
                                 "MANAGER" -> strings.noticeTargetManager

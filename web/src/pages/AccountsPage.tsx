@@ -54,6 +54,7 @@ export function AccountsPage({
 
   const [visibleCustomers, setVisibleCustomers] = useState(60);
   const [visibleSuppliers, setVisibleSuppliers] = useState(60);
+  const [visibleCashEntries, setVisibleCashEntries] = useState(80);
 
   const cashBalance = state.cashBook.length > 0 ? state.cashBook[0].balanceAfter : 0;
   const defaultDueCustUuid = useMemo(
@@ -411,7 +412,7 @@ export function AccountsPage({
               canManagePayments ? 'lg:col-span-8' : 'lg:col-span-12'
             }`}
           >
-            {state.cashBook.slice(0, 80).map((entry) => (
+            {state.cashBook.slice(0, visibleCashEntries).map((entry) => (
               <div
                 key={entry.uuid}
                 className="flex items-center justify-between rounded-xl border border-gray-100 bg-gray-50/70 px-3.5 py-2.5 text-xs"
@@ -435,6 +436,15 @@ export function AccountsPage({
                 </div>
               </div>
             ))}
+            {state.cashBook.length > visibleCashEntries && (
+              <button
+                type="button"
+                onClick={() => setVisibleCashEntries((n) => n + 80)}
+                className="w-full rounded-xl border border-gray-200 bg-gray-50 py-2 text-xs font-bold text-[#1565C0] hover:bg-gray-100"
+              >
+                +{Math.min(80, state.cashBook.length - visibleCashEntries)} ({state.cashBook.length - visibleCashEntries} more)
+              </button>
+            )}
             {state.cashBook.length === 0 && (
               <p className="py-8 text-center text-xs text-gray-500">Cash book is empty.</p>
             )}
