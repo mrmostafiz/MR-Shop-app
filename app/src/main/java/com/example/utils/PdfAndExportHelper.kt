@@ -618,7 +618,12 @@ object PdfAndExportHelper {
     }
 
     private fun escapeCsv(raw: String): String {
-        val escaped = raw.replace("\"", "\"\"")
+        val neutralized = if (raw.isNotEmpty() && raw[0] in charArrayOf('=', '+', '-', '@', '\t', '\r')) {
+            "'$raw"
+        } else {
+            raw
+        }
+        val escaped = neutralized.replace("\"", "\"\"")
         return "\"$escaped\""
     }
 

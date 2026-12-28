@@ -1,11 +1,39 @@
 /**
  * MR Shop - Google Apps Script Web App Entrypoint
  * Deploy as Web App: Execute as "Me", Who has access "Anyone" (or restrict within Workspace).
+ * Security: Set Script Property "MR_SHOP_API_TOKEN" in Project Settings to require a shared secret token.
  */
+function verifyOptionalApiToken(providedToken) {
+  var configured = PropertiesService.getScriptProperties().getProperty("MR_SHOP_API_TOKEN");
+  if (!configured || String(configured).trim() === "") {
+    return true; // Backwards-compatible when owner has not configured a token yet
+  }
+  var expected = String(configured).trim();
+  var actual = String(providedToken || "").trim();
+  if (expected.length !== actual.length) return false;
+  var diff = 0;
+  for (var i = 0; i < expected.length; i++) {
+    diff |= expected.charCodeAt(i) ^ actual.charCodeAt(i);
+  }
+  return diff === 0;
+}
+
+function isValidSpreadsheetIdFormat(id) {
+  if (!id || String(id).trim() === "") return true;
+  return /^[a-zA-Z0-9_-]{10,120}$/.test(String(id).trim());
+}
+
 function doGet(e) {
   try {
-    var action = (e && e.parameter && e.parameter.action) ? e.parameter.action : "status";
-    var ss = getTargetSpreadsheet(e && e.parameter ? e.parameter.spreadsheetId : "");
+    var params = (e && e.parameter) ? e.parameter : {};
+    if (!verifyOptionalApiToken(params.apiToken)) {
+      return jsonResponse({ ok: false, error: "Unauthorized" });
+    }
+    var action = params.action ? String(params.action) : "status";
+    if (!isValidSpreadsheetIdFormat(params.spreadsheetId)) {
+      return jsonResponse({ ok: false, error: "Invalid spreadsheetId format" });
+    }
+    var ss = getTargetSpreadsheet(params.spreadsheetId || "");
     ensureAllSheetsInitialized(ss);
     if (action === "summary") {
       return jsonResponse({ ok: true, summary: buildSpreadsheetSummary(ss) });
@@ -18,7 +46,8 @@ function doGet(e) {
       sheetsInitialized: MR_SHOP_CONFIG.REQUIRED_SHEETS.length
     });
   } catch (err) {
-    return jsonResponse({ ok: false, error: err.message });
+    Logger.log("doGet error: " + err);
+    return jsonResponse({ ok: false, error: "Request failed" });
   }
 }
 
@@ -27,7 +56,16 @@ function doPost(e) {
     if (!e || !e.postData || !e.postData.contents) {
       return jsonResponse({ ok: false, error: "Empty request body" });
     }
+    if (e.postData.contents.length > 2 * 1024 * 1024) {
+      return jsonResponse({ ok: false, error: "Payload too large" });
+    }
     var req = JSON.parse(e.postData.contents);
+    if (!verifyOptionalApiToken(req.apiToken)) {
+      return jsonResponse({ ok: false, error: "Unauthorized" });
+    }
+    if (!isValidSpreadsheetIdFormat(req.spreadsheetId)) {
+      return jsonResponse({ ok: false, error: "Invalid spreadsheetId format" });
+    }
     var ss = getTargetSpreadsheet(req.spreadsheetId || "");
     if (!ss) {
       return jsonResponse({ ok: false, error: "Spreadsheet not found. Provide valid spreadsheetId or bind script." });
@@ -44,8 +82,13 @@ function doPost(e) {
     }
 
     if (req.action === "syncBatch") {
-      var events = req.events || [];
-      var result = handleBatchSync(ss, events);
+      if (!Array.isArray(req.events)) {
+        return jsonResponse({ ok: false, error: "events must be an array" });
+      }
+      if (req.events.length > 500) {
+        return jsonResponse({ ok: false, error: "Batch exceeds maximum limit (500 events)" });
+      }
+      var result = handleBatchSync(ss, req.events);
       return jsonResponse(result);
     }
 
@@ -53,9 +96,10 @@ function doPost(e) {
       return jsonResponse({ ok: true, summary: buildSpreadsheetSummary(ss) });
     }
 
-    return jsonResponse({ ok: false, error: "Unknown action: " + req.action });
+    return jsonResponse({ ok: false, error: "Unknown action" });
   } catch (err) {
-    return jsonResponse({ ok: false, error: err.message });
+    Logger.log("doPost error: " + err);
+    return jsonResponse({ ok: false, error: "Request failed" });
   }
 }
 

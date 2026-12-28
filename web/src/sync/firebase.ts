@@ -252,10 +252,13 @@ function sanitizePayload(payloadJson: string): string {
     const obj = JSON.parse(payloadJson) as Record<string, unknown>;
     delete obj.passwordHash;
     delete obj.pinHash;
+    delete obj.biometricCredentialId;
     delete obj.password;
     return JSON.stringify(obj).slice(0, 28000);
   } catch {
-    return payloadJson.replace(/passwordHash/g, 'redacted').slice(0, 28000);
+    return payloadJson
+      .replace(/passwordHash|pinHash|biometricCredentialId|"password"/gi, 'redacted')
+      .slice(0, 28000);
   }
 }
 
@@ -379,6 +382,8 @@ export async function pushSyncQueueToFirestore(
               payloadSummary: item.sanitized,
               checksum: item.checksum,
               sourceDevice,
+              actorUid: user.uid,
+              actorEmail: (user.email ?? '').slice(0, 256),
               updatedAt: serverTimestamp(),
             });
           } else {
@@ -390,6 +395,8 @@ export async function pushSyncQueueToFirestore(
               payloadSummary: item.sanitized,
               checksum: item.checksum,
               sourceDevice,
+              actorUid: user.uid,
+              actorEmail: (user.email ?? '').slice(0, 256),
               createdAt: serverTimestamp(),
               updatedAt: serverTimestamp(),
             });
@@ -414,6 +421,8 @@ export async function pushSyncQueueToFirestore(
               payloadSummary: item.sanitized,
               checksum: item.checksum,
               sourceDevice,
+              actorUid: user.uid,
+              actorEmail: (user.email ?? '').slice(0, 256),
               updatedAt: serverTimestamp(),
             });
           } else {
@@ -423,6 +432,8 @@ export async function pushSyncQueueToFirestore(
               entityType: item.op.latest.entityType,
               entityUuid: item.op.latest.entityUuid,
               operation: item.op.latest.operation,
+              actorUid: user.uid,
+              actorEmail: (user.email ?? '').slice(0, 256),
               payloadSummary: item.sanitized,
               checksum: item.checksum,
               sourceDevice,

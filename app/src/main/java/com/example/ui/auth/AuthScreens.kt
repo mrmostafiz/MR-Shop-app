@@ -20,6 +20,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -58,6 +60,7 @@ import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -227,23 +230,25 @@ fun LoginScreen(
         )
     }
 
-    Box(
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
         modifier = Modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
+            .verticalScroll(rememberScrollState())
+            .imePadding()
+            .navigationBarsPadding()
     ) {
         Surface(
             color = BrandYellow,
             shape = RoundedCornerShape(bottomStart = 32.dp, bottomEnd = 32.dp),
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(240.dp)
+            modifier = Modifier.fillMaxWidth()
         ) {
             Column(
                 modifier = Modifier
-                    .fillMaxSize()
+                    .fillMaxWidth()
                     .statusBarsPadding()
-                    .padding(horizontal = 20.dp, vertical = 14.dp)
+                    .padding(start = 20.dp, end = 20.dp, top = 18.dp, bottom = 56.dp)
             ) {
                 Row(
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -256,7 +261,7 @@ fun LoginScreen(
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
                         ) {
                             if (!isOnline) {
                                 Icon(
@@ -280,13 +285,14 @@ fun LoginScreen(
                         color = Color.White,
                         shape = RoundedCornerShape(18.dp),
                         modifier = Modifier
+                            .minimumInteractiveComponentSize()
                             .clip(RoundedCornerShape(18.dp))
                             .clickable { onToggleLanguage() }
                             .testTag("login_language_toggle")
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
                         ) {
                             Icon(
                                 imageVector = Icons.Default.Translate,
@@ -305,8 +311,14 @@ fun LoginScreen(
                     }
                 }
 
-                Spacer(modifier = Modifier.height(16.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                Spacer(modifier = Modifier.height(18.dp))
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .widthIn(max = 460.dp)
+                        .align(Alignment.CenterHorizontally)
+                ) {
                     Surface(
                         shape = RoundedCornerShape(16.dp),
                         color = Color.White,
@@ -341,23 +353,17 @@ fun LoginScreen(
             }
         }
 
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
+        Card(
+            shape = RoundedCornerShape(22.dp),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+            elevation = CardDefaults.cardElevation(defaultElevation = 6.dp),
             modifier = Modifier
-                .fillMaxSize()
-                .verticalScroll(rememberScrollState())
-                .imePadding()
-                .padding(top = 175.dp, start = 20.dp, end = 20.dp, bottom = 24.dp)
+                .fillMaxWidth()
+                .widthIn(max = 460.dp)
+                .padding(start = 20.dp, end = 20.dp, bottom = 24.dp)
+                .offset(y = (-36).dp)
         ) {
-            Card(
-                shape = RoundedCornerShape(22.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                elevation = CardDefaults.cardElevation(defaultElevation = 6.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .widthIn(max = 460.dp)
-            ) {
-                Column(modifier = Modifier.padding(22.dp)) {
+            Column(modifier = Modifier.padding(22.dp)) {
                     Text(
                         text = strings.loginTitle,
                         style = MaterialTheme.typography.headlineSmall,
@@ -456,6 +462,10 @@ fun LoginScreen(
 
                     val displayedError = localBioError ?: authErrorKey?.let { key ->
                         when {
+                            key.startsWith("LOCKED_OUT:") -> {
+                                val sec = key.substringAfter(":", "30").trim().toIntOrNull() ?: 30
+                                "${strings.loginLockedOutPrefix} $sec ${strings.loginLockedOutSuffix}"
+                            }
                             key == "ACCOUNT_DISABLED" -> strings.accountDisabled
                             key == "BIOMETRIC_CHANGED" || key == "BIOMETRIC_REVOKED" -> strings.biometricChangedMsg
                             key == "INVALID_PIN" -> strings.invalidCredentials
@@ -677,7 +687,6 @@ fun LoginScreen(
                 }
             }
         }
-    }
 
     if (showForgotDialog) {
         AlertDialog(
@@ -1409,13 +1418,9 @@ fun ForgotPinViaGmailDialog(
                                     ?: users.firstOrNull {
                                         it.isActive &&
                                             cleanEmail.isNotBlank() &&
+                                            connectedEmailHint.isNotBlank() &&
                                             cleanEmail == connectedEmailHint.trim().lowercase() &&
                                             UserRole.fromName(it.role) == UserRole.ADMINISTRATOR
-                                    }
-                                    ?: if (connectedEmailHint.isBlank() && users.none { it.isActive && it.username.contains("@") }) {
-                                        users.firstOrNull { it.isActive && UserRole.fromName(it.role) == UserRole.ADMINISTRATOR }
-                                    } else {
-                                        null
                                     }
                                 if (foundUser == null) {
                                     errorMsg = strings.invalidCredentials

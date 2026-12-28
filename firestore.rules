@@ -177,12 +177,12 @@ service cloud.firestore {
              data.operation in ['UPSERT', 'DELETE'] &&
              data.payloadSummary is string &&
              data.payloadSummary.size() <= 32768 &&
-             !data.payloadSummary.matches('.*passwordHash.*') &&
+             !data.payloadSummary.matches('(?i).*(passwordhash|pinhash|biometriccredentialid).*') &&
              data.checksum is string &&
              data.checksum.size() >= 8 &&
              data.checksum.size() <= 128 &&
              (!('sourceDevice' in data) || (data.sourceDevice is string && data.sourceDevice.size() <= 128)) &&
-             (!('actorUid' in data) || (data.actorUid is string && data.actorUid.size() <= 128)) &&
+             (!('actorUid' in data) || (data.actorUid is string && data.actorUid.size() <= 128 && data.actorUid == request.auth.uid)) &&
              (!('actorEmail' in data) || (data.actorEmail is string && data.actorEmail.size() <= 256)) &&
              data.createdAt is timestamp &&
              data.createdAt <= request.time &&
@@ -303,7 +303,7 @@ service cloud.firestore {
     // Shop directory lookup index (by Owner Email or Shop Code)
     match /shop_profiles_index/{ownerUid} {
       allow get: if isSignedIn() && isValidId(ownerUid);
-      allow list: if isSignedIn();
+      allow list: if isSignedIn() && request.query.limit != null && request.query.limit <= 5;
       allow create: if isOwner(ownerUid) &&
                        isValidId(ownerUid) &&
                        incoming().keys().hasAll(['ownerUid', 'ownerEmail', 'ownerEmailLower', 'shopCode', 'shopName', 'createdAt', 'updatedAt']) &&
@@ -490,6 +490,8 @@ service cloud.firestore {
                            hasActiveStaffAcl(userId) &&
                            incoming().entityType != 'USERS' &&
                            (incoming().entityType != 'SETTINGS' || staffAclRole(userId) == 'MANAGER') &&
+                           (incoming().entityType != 'AUDIT_LOGS' || staffAclRole(userId) == 'MANAGER') &&
+                           !(staffAclRole(userId) == 'SALES_STAFF' && incoming().operation == 'DELETE' && incoming().entityType in ['SALES', 'PAYMENTS', 'EXPENSES', 'CASH_BOOK', 'TALLY_ENTRIES']) &&
                            'sourceDevice' in incoming() &&
                            isValidId(incoming().sourceDevice) &&
                            isNotBlockedDevice(userId, incoming().sourceDevice)
@@ -511,6 +513,8 @@ service cloud.firestore {
                            hasActiveStaffAcl(userId) &&
                            incoming().entityType != 'USERS' &&
                            (incoming().entityType != 'SETTINGS' || staffAclRole(userId) == 'MANAGER') &&
+                           (incoming().entityType != 'AUDIT_LOGS' || staffAclRole(userId) == 'MANAGER') &&
+                           !(staffAclRole(userId) == 'SALES_STAFF' && incoming().operation == 'DELETE' && incoming().entityType in ['SALES', 'PAYMENTS', 'EXPENSES', 'CASH_BOOK', 'TALLY_ENTRIES']) &&
                            'sourceDevice' in incoming() &&
                            isValidId(incoming().sourceDevice) &&
                            isNotBlockedDevice(userId, incoming().sourceDevice)

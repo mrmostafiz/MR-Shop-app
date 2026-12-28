@@ -21,17 +21,32 @@ function entityTypeToSheetName(entityType) {
   return map[entityType] || null;
 }
 
+function sanitizeSheetCell(val) {
+  if (val === null || val === undefined) return "";
+  if (typeof val === "number" || typeof val === "boolean") return val;
+  var s = String(val);
+  if (s.length > 0 && /^[=+\-@\t\r]/.test(s)) {
+    return "'" + s;
+  }
+  return s;
+}
+
 function sanitizePayloadToRow(sheetName, payload) {
   var headers = MR_SHOP_CONFIG.HEADERS[sheetName];
   if (!headers) return null;
   var row = [];
   for (var i = 0; i < headers.length; i++) {
     var col = headers[i];
-    if (col === "passwordHash" || col === "password") {
+    if (
+      col === "passwordHash" ||
+      col === "password" ||
+      col === "pinHash" ||
+      col === "biometricCredentialId"
+    ) {
       row.push("");
     } else {
       var val = payload && payload[col] !== undefined ? payload[col] : "";
-      row.push(val);
+      row.push(sanitizeSheetCell(val));
     }
   }
   return row;
@@ -143,10 +158,10 @@ function syncDueMirror(ss, partyType, payload) {
   var sheet = ss.getSheetByName("DueAccounts");
   if (!sheet) return;
   var row = [
-    payload.uuid || "",
-    partyType,
-    payload.name || "",
-    payload.phone || "",
+    sanitizeSheetCell(payload.uuid || ""),
+    sanitizeSheetCell(partyType),
+    sanitizeSheetCell(payload.name || ""),
+    sanitizeSheetCell(payload.phone || ""),
     Number(payload.totalDue || 0),
     Number(payload.updatedAt || Date.now())
   ];

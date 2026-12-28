@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   AlertCircle,
   CheckCircle2,
@@ -97,8 +97,87 @@ export function LoginScreen({
   const isDesktopApp =
     typeof window !== 'undefined' && Boolean(window.mrShopDesktop?.isDesktop);
 
+  const LOCKOUT_STORAGE_KEY = 'mr_shop_login_lockout_v1';
+
+  const readLockoutState = (): { attempts: number; until: number } => {
+    try {
+      const raw = localStorage.getItem(LOCKOUT_STORAGE_KEY);
+      if (!raw) return { attempts: 0, until: 0 };
+      const parsed = JSON.parse(raw) as { attempts?: number; until?: number };
+      return {
+        attempts: Number.isFinite(parsed.attempts) ? Number(parsed.attempts) : 0,
+        until: Number.isFinite(parsed.until) ? Number(parsed.until) : 0,
+      };
+    } catch {
+      return { attempts: 0, until: 0 };
+    }
+  };
+
+  const [lockoutUntil, setLockoutUntil] = useState<number>(() => readLockoutState().until);
+  const [lockoutRemainingSec, setLockoutRemainingSec] = useState<number>(() => {
+    const remain = readLockoutState().until - Date.now();
+    return remain > 0 ? Math.ceil(remain / 1000) : 0;
+  });
+
+  useEffect(() => {
+    if (lockoutUntil <= Date.now()) {
+      setLockoutRemainingSec(0);
+      return;
+    }
+    const tick = () => {
+      const remain = lockoutUntil - Date.now();
+      if (remain <= 0) {
+        setLockoutRemainingSec(0);
+        setLockoutUntil(0);
+      } else {
+        setLockoutRemainingSec(Math.ceil(remain / 1000));
+      }
+    };
+    tick();
+    const id = window.setInterval(tick, 1000);
+    return () => window.clearInterval(id);
+  }, [lockoutUntil]);
+
+  function recordFailedLoginAttempt(): number {
+    const prev = readLockoutState();
+    const attempts = prev.attempts + 1;
+    let until = prev.until;
+    let waitSec = 0;
+    if (attempts >= 5) {
+      const mult = Math.min(8, 1 << Math.min(3, attempts - 5));
+      waitSec = Math.min(300, 30 * mult);
+      until = Date.now() + waitSec * 1000;
+      setLockoutUntil(until);
+      setLockoutRemainingSec(waitSec);
+    }
+    try {
+      localStorage.setItem(LOCKOUT_STORAGE_KEY, JSON.stringify({ attempts, until }));
+    } catch {
+      // Ignore storage quota issues
+    }
+    return waitSec;
+  }
+
+  function clearLoginFailures() {
+    setLockoutUntil(0);
+    setLockoutRemainingSec(0);
+    try {
+      localStorage.removeItem(LOCKOUT_STORAGE_KEY);
+    } catch {
+      // Ignore storage errors
+    }
+  }
+
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
+    if (lockoutRemainingSec > 0) {
+      setError(
+        language === 'bn'
+          ? `অনেকবার ভুল চেষ্টা হয়েছে। ${lockoutRemainingSec} সেকেন্ড পর আবার চেষ্টা করুন।`
+          : `Too many failed attempts. Try again in ${lockoutRemainingSec} seconds.`
+      );
+      return;
+    }
     setError('');
     setLoading(true);
     try {
@@ -111,8 +190,19 @@ export function LoginScreen({
         if (res.error === 'DISABLED') {
           setError(t.accountDisabledMsg);
         } else {
-          setError(res.error || t.invalidCredentialsMsg);
+          const waitSec = recordFailedLoginAttempt();
+          if (waitSec > 0) {
+            setError(
+              language === 'bn'
+                ? `অনেকবার ভুল চেষ্টা হয়েছে। নিরাপত্তার জন্য ${waitSec} সেকেন্ড লক করা হয়েছে।`
+                : `Too many failed attempts. Locked for ${waitSec} seconds.`
+            );
+          } else {
+            setError(res.error || t.invalidCredentialsMsg);
+          }
         }
+      } else {
+        clearLoginFailures();
       }
     } finally {
       setLoading(false);
@@ -456,10 +546,14 @@ export function LoginScreen({
 
           <button
             type="submit"
-            disabled={loading || googleLoading}
+            disabled={loading || googleLoading || lockoutRemainingSec > 0}
             className="w-full rounded-xl bg-[#1565C0] py-3 text-sm font-extrabold text-white shadow-sm transition hover:bg-[#0D2B5C] disabled:opacity-60"
           >
-            {loading ? '...' : t.signInButton}
+            {lockoutRemainingSec > 0
+              ? `${lockoutRemainingSec}s`
+              : loading
+                ? '...'
+                : t.signInButton}
           </button>
         </form>
       </div>

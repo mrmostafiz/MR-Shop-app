@@ -96,9 +96,15 @@ async function ensureOfflineServer() {
       if (!entry) {
         return { ok: false, error: 'Invalid or expired desktop auth session' };
       }
-      const idToken = typeof body?.idToken === 'string' && body.idToken ? body.idToken : null;
-      const accessToken = typeof body?.accessToken === 'string' && body.accessToken ? body.accessToken : null;
-      const errMsg = typeof body?.error === 'string' && body.error ? body.error : null;
+      const idToken =
+        typeof body?.idToken === 'string' && body.idToken && body.idToken.length <= 16384
+          ? body.idToken
+          : null;
+      const accessToken =
+        typeof body?.accessToken === 'string' && body.accessToken && body.accessToken.length <= 16384
+          ? body.accessToken
+          : null;
+      const errMsg = typeof body?.error === 'string' && body.error ? body.error.slice(0, 256) : null;
 
       clearTimeout(entry.timer);
       pendingAuthFlows.delete(state);
@@ -176,11 +182,12 @@ async function createMainWindow() {
           webPreferences: {
             contextIsolation: true,
             nodeIntegration: false,
+            sandbox: true,
           },
         },
       };
     }
-    if (url.startsWith('https://') || url.startsWith('http://')) {
+    if (url.startsWith('https://')) {
       shell.openExternal(url).catch(() => undefined);
     }
     return { action: 'deny' };
@@ -189,7 +196,7 @@ async function createMainWindow() {
   mainWindow.webContents.on('will-navigate', (event, url) => {
     if (!url.startsWith(appOrigin) && !isAllowedAuthUrl(url)) {
       event.preventDefault();
-      if (url.startsWith('https://') || url.startsWith('http://')) {
+      if (url.startsWith('https://')) {
         shell.openExternal(url).catch(() => undefined);
       }
     }

@@ -107,8 +107,35 @@ async function startOfflineServer(rootDir, preferredPort = 45820, options = {}) 
   const staticCache = new Map();
   let cachedBytes = 0;
 
+  const authRateHits = [];
+  const isAuthRateLimited = () => {
+    const now = Date.now();
+    while (authRateHits.length > 0 && now - authRateHits[0] > 60_000) {
+      authRateHits.shift();
+    }
+    if (authRateHits.length >= 20) return true;
+    authRateHits.push(now);
+    return false;
+  };
+
   const server = http.createServer(async (req, res) => {
     try {
+      // Standard defensive HTTP response headers
+      res.setHeader('X-Content-Type-Options', 'nosniff');
+      res.setHeader('Referrer-Policy', 'no-referrer');
+      res.setHeader('X-Frame-Options', 'DENY');
+
+      // Block DNS rebinding attacks by allowing only loopback Host headers
+      const hostHeader = String(req.headers.host || '').toLowerCase();
+      if (
+        hostHeader &&
+        !/^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/.test(hostHeader)
+      ) {
+        res.writeHead(403, { 'Content-Type': 'text/plain; charset=utf-8' });
+        res.end('Forbidden');
+        return;
+      }
+
       const reqUrl = new URL(req.url || '/', 'http://localhost');
 
       if (
@@ -124,6 +151,11 @@ async function startOfflineServer(rootDir, preferredPort = 45820, options = {}) 
       // Loopback Google Sign-In completion endpoint used by DesktopAuthBridge in system browser
       if (req.method === 'POST' && reqUrl.pathname === '/__desktop_auth_callback') {
         applyCorsHeaders(req, res, selfOrigin);
+        if (isAuthRateLimited()) {
+          res.writeHead(429, { 'Content-Type': 'application/json; charset=utf-8' });
+          res.end(JSON.stringify({ ok: false, error: 'Too many requests' }));
+          return;
+        }
         if (typeof onDesktopAuthCallback !== 'function') {
           res.writeHead(404, { 'Content-Type': 'application/json; charset=utf-8' });
           res.end(JSON.stringify({ ok: false, error: 'Auth bridge unavailable' }));
@@ -138,6 +170,11 @@ async function startOfflineServer(rootDir, preferredPort = 45820, options = {}) 
 
       // Form-POST fallback in case strict browser privacy extensions block https->localhost fetch()
       if (req.method === 'POST' && reqUrl.pathname === '/__desktop_auth_form') {
+        if (isAuthRateLimited()) {
+          res.writeHead(429, { 'Content-Type': 'text/html; charset=utf-8' });
+          res.end('<html><body>Too many requests</body></html>');
+          return;
+        }
         if (typeof onDesktopAuthCallback !== 'function') {
           res.writeHead(404, { 'Content-Type': 'text/html; charset=utf-8' });
           res.end('<html><body>Auth bridge unavailable</body></html>');
@@ -156,6 +193,11 @@ async function startOfflineServer(rootDir, preferredPort = 45820, options = {}) 
 
       if (req.method === 'POST' && reqUrl.pathname === '/__desktop_auth_cancel') {
         applyCorsHeaders(req, res, selfOrigin);
+        if (isAuthRateLimited()) {
+          res.writeHead(429, { 'Content-Type': 'application/json; charset=utf-8' });
+          res.end(JSON.stringify({ ok: false, error: 'Too many requests' }));
+          return;
+        }
         if (typeof onDesktopAuthCancel === 'function') {
           const body = await readJsonBody(req).catch(() => ({}));
           await onDesktopAuthCancel(body);

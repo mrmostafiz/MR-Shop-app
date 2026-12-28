@@ -48,8 +48,28 @@ function safeFiniteNumber(val: unknown, fallback = 0): number {
   return Number.isFinite(n) ? n : fallback;
 }
 
+const MAX_BACKUP_JSON_BYTES = 25 * 1024 * 1024;
+
+function parseJsonSafe(rawText: string): Record<string, unknown> {
+  if (rawText.length > MAX_BACKUP_JSON_BYTES) {
+    throw new Error('Backup file exceeds safe size limit (25 MB)');
+  }
+  return JSON.parse(rawText, (key, value) => {
+    if (key === '__proto__' || key === 'constructor' || key === 'prototype') {
+      return undefined;
+    }
+    return value;
+  }) as Record<string, unknown>;
+}
+
+function sanitizeWebUrl(raw: unknown): string {
+  if (typeof raw !== 'string') return '';
+  const clean = raw.trim();
+  return /^https?:\/\//i.test(clean) ? clean : '';
+}
+
 export function parsePlainBackupJson(rawText: string): Partial<ShopState> {
-  const parsed = JSON.parse(rawText) as Record<string, unknown>;
+  const parsed = parseJsonSafe(rawText);
   const root = (parsed.data && typeof parsed.data === 'object' ? parsed.data : parsed) as Record<string, unknown>;
 
   const rawSaleItems = Array.isArray(root.saleItems)
@@ -171,7 +191,7 @@ export function parsePlainBackupJson(rawText: string): Partial<ShopState> {
               shopPhone: typeof s.shopPhone === 'string' ? s.shopPhone : '',
               shopAddress: typeof s.shopAddress === 'string' ? s.shopAddress : '',
               shopLogoData: logoRaw,
-              facebookPageUrl: typeof s.facebookPageUrl === 'string' ? s.facebookPageUrl : '',
+              facebookPageUrl: sanitizeWebUrl(s.facebookPageUrl),
               invoiceLanguage: s.invoiceLanguage === 'en' ? 'en' : 'bn',
               settingsUpdatedAt: safeFiniteNumber(s.settingsUpdatedAt, 0),
               language: s.language === 'en' ? 'en' : 'bn',
@@ -214,7 +234,7 @@ export async function decryptAndroidBackupEnvelope(
   rawText: string,
   recoveryKeyInput: string
 ): Promise<Partial<ShopState>> {
-  const env = JSON.parse(rawText) as {
+  const env = parseJsonSafe(rawText) as {
     format?: string;
     iv?: string;
     ciphertext?: string;

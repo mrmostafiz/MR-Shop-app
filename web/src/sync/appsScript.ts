@@ -64,7 +64,12 @@ export async function syncBatchToAppsScript(
 ): Promise<{ success: boolean; acceptedUuids: string[]; error?: string }> {
   if (events.length === 0) return { success: true, acceptedUuids: [] };
   const cleanUrl = webAppUrl.trim();
-  if (!cleanUrl) return { success: false, acceptedUuids: [], error: 'Apps Script URL not configured' };
+  if (!cleanUrl || !cleanUrl.startsWith('https://')) {
+    return { success: false, acceptedUuids: [], error: 'Invalid Apps Script HTTPS URL' };
+  }
+  if (/\/dev(\?|$)/.test(cleanUrl)) {
+    return { success: false, acceptedUuids: [], error: 'Use deployed /exec URL instead of /dev' };
+  }
 
   try {
     const payload = {

@@ -55,8 +55,83 @@ export function LockOverlay({
     };
   }, []);
 
+  const PIN_LOCK_KEY = 'mr_shop_pin_lockout_v1';
+
+  const readPinLock = (): { attempts: number; until: number } => {
+    try {
+      const raw = localStorage.getItem(PIN_LOCK_KEY);
+      if (!raw) return { attempts: 0, until: 0 };
+      const parsed = JSON.parse(raw) as { attempts?: number; until?: number };
+      return {
+        attempts: Number.isFinite(parsed.attempts) ? Number(parsed.attempts) : 0,
+        until: Number.isFinite(parsed.until) ? Number(parsed.until) : 0,
+      };
+    } catch {
+      return { attempts: 0, until: 0 };
+    }
+  };
+
+  const [lockUntil, setLockUntil] = useState<number>(() => readPinLock().until);
+  const [lockRemainingSec, setLockRemainingSec] = useState<number>(() => {
+    const remain = readPinLock().until - Date.now();
+    return remain > 0 ? Math.ceil(remain / 1000) : 0;
+  });
+
+  useEffect(() => {
+    if (lockUntil <= Date.now()) {
+      setLockRemainingSec(0);
+      return;
+    }
+    const tick = () => {
+      const remain = lockUntil - Date.now();
+      if (remain <= 0) {
+        setLockRemainingSec(0);
+        setLockUntil(0);
+      } else {
+        setLockRemainingSec(Math.ceil(remain / 1000));
+      }
+    };
+    tick();
+    const id = window.setInterval(tick, 1000);
+    return () => window.clearInterval(id);
+  }, [lockUntil]);
+
+  function recordPinFailure(): number {
+    const prev = readPinLock();
+    const attempts = prev.attempts + 1;
+    let until = prev.until;
+    let waitSec = 0;
+    if (attempts >= 5) {
+      const mult = Math.min(8, 1 << Math.min(3, attempts - 5));
+      waitSec = Math.min(300, 30 * mult);
+      until = Date.now() + waitSec * 1000;
+      setLockUntil(until);
+      setLockRemainingSec(waitSec);
+    }
+    try {
+      localStorage.setItem(PIN_LOCK_KEY, JSON.stringify({ attempts, until }));
+    } catch {
+      // Ignore storage errors
+    }
+    return waitSec;
+  }
+
+  function clearPinFailures() {
+    setLockUntil(0);
+    setLockRemainingSec(0);
+    try {
+      localStorage.removeItem(PIN_LOCK_KEY);
+    } catch {
+      // Ignore storage errors
+    }
+  }
+
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
+    if (lockRemainingSec > 0) {
+      setError(`Too many attempts. Try again in ${lockRemainingSec}s.`);
+      return;
+    }
     const cleaned = pin.trim();
     if (cleaned.length < 4) {
       setError(t.invalidCredentialsMsg);
@@ -64,11 +139,13 @@ export function LockOverlay({
     }
     const ok = await verifyPinFlexible(cleaned, pinHash);
     if (ok) {
+      clearPinFailures();
       setError('');
       setPin('');
       onUnlock();
     } else {
-      setError(t.invalidCredentialsMsg);
+      const waitSec = recordPinFailure();
+      setError(waitSec > 0 ? `Too many attempts. Locked for ${waitSec}s.` : t.invalidCredentialsMsg);
     }
   }
 
@@ -163,10 +240,10 @@ export function LockOverlay({
 
             <button
               type="submit"
-              disabled={pin.trim().length < 4}
+              disabled={pin.trim().length < 4 || lockRemainingSec > 0}
               className="w-full rounded-xl bg-[#1565C0] py-3 text-sm font-bold text-white hover:bg-[#0D2B5C] disabled:opacity-50"
             >
-              {t.unlock}
+              {lockRemainingSec > 0 ? `${lockRemainingSec}s` : t.unlock}
             </button>
 
             {bioSupported && biometricEnabled && accountBiometricCredentialId && (

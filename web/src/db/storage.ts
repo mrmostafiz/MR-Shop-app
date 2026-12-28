@@ -262,8 +262,9 @@ export async function saveShopState(state: ShopState): Promise<void> {
 
 export function downloadCsv(filename: string, headers: string[], rows: Array<Array<string | number>>): void {
   const escapeCell = (val: string | number) => {
-    const str = String(val ?? '');
-    if (/[",\n]/.test(str)) {
+    const raw = String(val ?? '');
+    const str = raw.length > 0 && /^[=+\-@\t\r]/.test(raw) ? `'${raw}` : raw;
+    if (/[",\n\r]/.test(str)) {
       return `"${str.replace(/"/g, '""')}"`;
     }
     return str;

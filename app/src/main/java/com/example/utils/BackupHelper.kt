@@ -442,19 +442,52 @@ object BackupHelper {
         return baos.toByteArray()
     }
 
+    private const val MAX_ZIP_ENTRY_BYTES = 25 * 1024 * 1024 // 25 MB
+    private const val MAX_ZIP_TOTAL_BYTES = 50 * 1024 * 1024 // 50 MB
+
+    private fun readZipEntryBounded(zis: ZipInputStream, maxEntryBytes: Int, remainingTotalBytes: Int): ByteArray {
+        val limit = minOf(maxEntryBytes, remainingTotalBytes)
+        val out = ByteArrayOutputStream()
+        val buf = ByteArray(8192)
+        var readTotal = 0
+        while (true) {
+            val n = zis.read(buf)
+            if (n <= 0) break
+            readTotal += n
+            if (readTotal > limit) {
+                throw SecurityException("Backup ZIP archive exceeds safe uncompressed size limit")
+            }
+            out.write(buf, 0, n)
+        }
+        return out.toByteArray()
+    }
+
     fun extractBackupJsonFromZipBytes(zipBytes: ByteArray): Result<String> {
         return runCatching {
+            var remainingTotal = MAX_ZIP_TOTAL_BYTES
+            var entriesProcessed = 0
             ZipInputStream(ByteArrayInputStream(zipBytes)).use { zis ->
                 var fallbackJson: String? = null
                 while (true) {
                     val entry = zis.nextEntry ?: break
+                    entriesProcessed++
+                    if (entriesProcessed > 64) {
+                        throw SecurityException("Backup ZIP archive contains too many entries")
+                    }
+                    val entryName = entry.name ?: ""
+                    if (entryName.contains("..") || entryName.startsWith("/") || entryName.startsWith("\\")) {
+                        zis.closeEntry()
+                        continue
+                    }
                     if (!entry.isDirectory) {
-                        val content = zis.readBytes().toString(Charsets.UTF_8)
-                        if (entry.name.endsWith("mr_shop_backup.json", ignoreCase = true)) {
+                        val rawBytes = readZipEntryBounded(zis, MAX_ZIP_ENTRY_BYTES, remainingTotal)
+                        remainingTotal -= rawBytes.size
+                        val content = rawBytes.toString(Charsets.UTF_8)
+                        if (entryName.endsWith("mr_shop_backup.json", ignoreCase = true)) {
                             return@runCatching content
                         }
-                        if (entry.name.endsWith(".json", ignoreCase = true) &&
-                            !entry.name.endsWith("manifest.json", ignoreCase = true)
+                        if (entryName.endsWith(".json", ignoreCase = true) &&
+                            !entryName.endsWith("manifest.json", ignoreCase = true)
                         ) {
                             fallbackJson = content
                         }

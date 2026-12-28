@@ -36,14 +36,11 @@ function constantTimeEqual(a: Uint8Array, b: Uint8Array): boolean {
 }
 
 function randomSalt(length = 16): Uint8Array {
-  const salt = new Uint8Array(length);
-  if (typeof globalThis.crypto !== 'undefined' && typeof globalThis.crypto.getRandomValues === 'function') {
-    globalThis.crypto.getRandomValues(salt);
-  } else {
-    for (let i = 0; i < length; i++) {
-      salt[i] = Math.floor(Math.random() * 256);
-    }
+  if (typeof globalThis.crypto === 'undefined' || typeof globalThis.crypto.getRandomValues !== 'function') {
+    throw new Error('Secure random generator is unavailable in this environment');
   }
+  const salt = new Uint8Array(length);
+  globalThis.crypto.getRandomValues(salt);
   return salt;
 }
 
@@ -214,6 +211,11 @@ export async function hashPin(pin: string): Promise<string> {
  * Verifies a numeric PIN against PBKDF2 `salt:hash` (Android & v1.9.6 Web parity),
  * legacy Web `mrshop_pin_v1:` SHA-256 hex, or raw 64-char SHA-256 hex.
  */
+export function needsPinHashUpgrade(storedHash: string): boolean {
+  const cleanHash = String(storedHash ?? '').trim();
+  return cleanHash.length > 0 && !cleanHash.includes(':');
+}
+
 export async function verifyPinFlexible(pin: string, storedHash: string): Promise<boolean> {
   const cleanPin = String(pin ?? '').trim();
   const cleanHash = String(storedHash ?? '').trim();
@@ -221,12 +223,14 @@ export async function verifyPinFlexible(pin: string, storedHash: string): Promis
   if (cleanHash.includes(':')) {
     return verifyPassword(cleanPin, cleanHash);
   }
+  const enc = new TextEncoder();
+  const expectedBytes = enc.encode(cleanHash.toLowerCase());
   const legacyCandidate = await sha256HexSafe(`mrshop_pin_v1:${cleanPin}`);
-  if (legacyCandidate.toLowerCase() === cleanHash.toLowerCase()) {
+  if (constantTimeEqual(enc.encode(legacyCandidate.toLowerCase()), expectedBytes)) {
     return true;
   }
   const rawCandidate = await sha256HexSafe(cleanPin);
-  return rawCandidate.toLowerCase() === cleanHash.toLowerCase();
+  return constantTimeEqual(enc.encode(rawCandidate.toLowerCase()), expectedBytes);
 }
 
 export async function createDefaultAdminAccount(): Promise<ShopAccount> {

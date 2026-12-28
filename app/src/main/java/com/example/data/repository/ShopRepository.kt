@@ -132,14 +132,55 @@ class ShopRepository(
         }
     }
 
+    private var failedAuthAttempts = 0
+    private var authLockoutUntilMs = 0L
+
+    private fun remainingLockoutSeconds(): Int {
+        val remainMs = authLockoutUntilMs - System.currentTimeMillis()
+        return if (remainMs > 0L) ((remainMs + 999L) / 1000L).toInt() else 0
+    }
+
+    private fun recordAuthFailure() {
+        failedAuthAttempts++
+        if (failedAuthAttempts >= 5) {
+            val penaltyMultiplier = 1 shl (failedAuthAttempts - 5).coerceAtMost(3)
+            val lockoutSec = (30 * penaltyMultiplier).coerceAtMost(300)
+            authLockoutUntilMs = System.currentTimeMillis() + lockoutSec * 1000L
+        }
+    }
+
+    private fun resetAuthFailures() {
+        failedAuthAttempts = 0
+        authLockoutUntilMs = 0L
+    }
+
+    private fun sanitizeWebUrl(raw: String): String {
+        val clean = raw.trim()
+        if (clean.isBlank()) return ""
+        return if (clean.startsWith("https://", ignoreCase = true) ||
+            clean.startsWith("http://", ignoreCase = true)
+        ) {
+            clean
+        } else {
+            ""
+        }
+    }
+
     suspend fun login(username: String, password: String): AuthResult {
         ensureSeeded()
+        val lockedSec = remainingLockoutSeconds()
+        if (lockedSec > 0) return AuthResult.Error("LOCKED_OUT:$lockedSec")
         val user = db.userDao().findByUsername(username.trim())
-            ?: return AuthResult.Error("INVALID_CREDENTIALS")
-        if (!user.isActive) return AuthResult.Error("ACCOUNT_DISABLED")
-        if (!PasswordHasher.verifyPassword(password, user.passwordHash)) {
+        if (user == null) {
+            recordAuthFailure()
             return AuthResult.Error("INVALID_CREDENTIALS")
         }
+        if (!user.isActive) return AuthResult.Error("ACCOUNT_DISABLED")
+        if (!PasswordHasher.verifyPassword(password, user.passwordHash)) {
+            recordAuthFailure()
+            return AuthResult.Error("INVALID_CREDENTIALS")
+        }
+        resetAuthFailures()
         prefs.setLoggedInUserUuid(user.uuid)
         prefs.recordAuthTime(System.currentTimeMillis())
         logAudit(user, "LOGIN", "USERS", user.uuid, "User signed in with password")
@@ -158,6 +199,7 @@ class ShopRepository(
         if (!user.biometricEnabled) return AuthResult.Error("BIOMETRIC_REVOKED")
         val token = prefs.getBiometricToken(user.uuid)
         if (token.isBlank()) return AuthResult.Error("BIOMETRIC_REVOKED")
+        resetAuthFailures()
         prefs.setLoggedInUserUuid(user.uuid)
         prefs.recordAuthTime(System.currentTimeMillis())
         logAudit(user, "LOGIN_BIOMETRIC", "USERS", user.uuid, "User signed in with biometric")
@@ -166,6 +208,8 @@ class ShopRepository(
 
     suspend fun loginWithPin(username: String, pin: String): AuthResult {
         ensureSeeded()
+        val lockedSec = remainingLockoutSeconds()
+        if (lockedSec > 0) return AuthResult.Error("LOCKED_OUT:$lockedSec")
         val settings = prefs.getSnapshot()
         if (!settings.pinLoginEnabled) {
             return AuthResult.Error("PIN_DISABLED")
@@ -182,20 +226,37 @@ class ShopRepository(
                     (settings.firebaseConnectedEmail.isNotBlank() &&
                         cleanUser.equals(settings.firebaseConnectedEmail.trim(), ignoreCase = true) &&
                         UserRole.fromName(it.role) == UserRole.ADMINISTRATOR)
-            } ?: return AuthResult.Error("INVALID_CREDENTIALS")
+            }
         } else {
             allUsers.firstOrNull {
                 it.isActive && it.pinHash.isNotBlank() && PasswordHasher.verifyFlexiblePin(cleanPin, it.pinHash)
-            } ?: return AuthResult.Error("INVALID_PIN")
+            }
+        }
+        if (user == null) {
+            recordAuthFailure()
+            return AuthResult.Error(if (cleanUser.isNotBlank()) "INVALID_CREDENTIALS" else "INVALID_PIN")
         }
         if (!user.isActive) return AuthResult.Error("ACCOUNT_DISABLED")
         if (user.pinHash.isBlank() || !PasswordHasher.verifyFlexiblePin(cleanPin, user.pinHash)) {
+            recordAuthFailure()
             return AuthResult.Error("INVALID_PIN")
         }
-        prefs.setLoggedInUserUuid(user.uuid)
+        resetAuthFailures()
+        val finalUser = if (!user.pinHash.contains(":")) {
+            // Silently upgrade legacy unsalted SHA-256 PIN hash to salted PBKDF2
+            val upgraded = user.copy(
+                pinHash = PasswordHasher.hashPin(cleanPin),
+                updatedAt = System.currentTimeMillis()
+            )
+            db.userDao().upsert(upgraded)
+            upgraded
+        } else {
+            user
+        }
+        prefs.setLoggedInUserUuid(finalUser.uuid)
         prefs.recordAuthTime(System.currentTimeMillis())
-        logAudit(user, "LOGIN_PIN", "USERS", user.uuid, "User signed in with PIN")
-        return AuthResult.Success(user)
+        logAudit(finalUser, "LOGIN_PIN", "USERS", finalUser.uuid, "User signed in with PIN")
+        return AuthResult.Success(finalUser)
     }
 
     suspend fun loginWithGoogleAccount(googleUser: FirebaseUserSummary): AuthResult {
@@ -2085,7 +2146,7 @@ class ShopRepository(
             shopEmail = shopEmail.trim(),
             shopLogoUri = shopLogoUri.trim(),
             invoiceFooter = invoiceFooter.trim(),
-            facebookPageUrl = facebookPageUrl.trim()
+            facebookPageUrl = sanitizeWebUrl(facebookPageUrl)
         )
         enqueueSync(
             "SETTINGS",

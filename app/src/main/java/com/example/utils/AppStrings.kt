@@ -16,6 +16,8 @@ interface AppStrings {
     val googleLoginFailedMsg: String
     val invalidCredentials: String
     val accountDisabled: String
+    val loginLockedOutPrefix: String
+    val loginLockedOutSuffix: String
     val forcePasswordChangeTitle: String
     val forcePasswordChangeMsg: String
     val currentPassword: String
@@ -478,6 +480,8 @@ object BanglaStrings : AppStrings {
     override val googleLoginFailedMsg = "Google লগইন সম্পন্ন হয়নি। আবার চেষ্টা করুন।"
     override val invalidCredentials = "ভুল ইউজারনেম বা পাসওয়ার্ড"
     override val accountDisabled = "এই অ্যাকাউন্টটি নিষ্ক্রিয় করা হয়েছে"
+    override val loginLockedOutPrefix = "অনেকবার ভুল চেষ্টা হয়েছে। নিরাপত্তার জন্য"
+    override val loginLockedOutSuffix = "সেকেন্ড পর আবার চেষ্টা করুন।"
     override val forcePasswordChangeTitle = "নিরাপত্তার জন্য পাসওয়ার্ড পরিবর্তন করুন"
     override val forcePasswordChangeMsg = "প্রথমবার অ্যাডমিন লগইনে ডিফল্ট পাসওয়ার্ড পরিবর্তন করা বাধ্যতামূলক।"
     override val currentPassword = "বর্তমান পাসওয়ার্ড"
@@ -922,6 +926,8 @@ object EnglishStrings : AppStrings {
     override val googleLoginFailedMsg = "Google Sign-In could not be completed. Please try again."
     override val invalidCredentials = "Invalid username or password"
     override val accountDisabled = "This account has been deactivated"
+    override val loginLockedOutPrefix = "Too many failed attempts. Try again in"
+    override val loginLockedOutSuffix = "seconds."
     override val forcePasswordChangeTitle = "Change Default Password"
     override val forcePasswordChangeMsg = "For security, the administrator must change the default password on first login."
     override val currentPassword = "Current Password"
