@@ -180,10 +180,11 @@ export function parsePlainBackupJson(rawText: string): Partial<ShopState> {
       root.settings && typeof root.settings === 'object'
         ? (() => {
             const s = root.settings as Record<string, unknown>;
+            const safeRasterLogo = /^data:image\/(png|jpe?g|webp|gif);base64,/i;
             const logoRaw =
-              typeof s.shopLogoData === 'string'
+              typeof s.shopLogoData === 'string' && safeRasterLogo.test(s.shopLogoData)
                 ? s.shopLogoData
-                : typeof s.shopLogoUri === 'string' && s.shopLogoUri.startsWith('data:image/')
+                : typeof s.shopLogoUri === 'string' && safeRasterLogo.test(s.shopLogoUri)
                   ? s.shopLogoUri
                   : '';
             return {

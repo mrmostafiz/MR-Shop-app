@@ -83,7 +83,7 @@ import {
 } from '../utils/accountAuth';
 import { completedMonthsNeedingReport } from '../utils/auditCalculations';
 import { registerPlatformBiometric } from '../utils/biometricWeb';
-import { hashPin, isValidPinFormat } from '../utils/passwordHash';
+import { hashPin, isValidPinFormat, needsPinHashUpgrade } from '../utils/passwordHash';
 import { cloudRoleToWebRole, deserializePermissions } from '../utils/rolePermissions';
 
 const SESSION_USER_KEY = 'mr_shop_session_user_uuid';
@@ -182,6 +182,8 @@ export function useShopStore() {
   const resyncRequestedRef = useRef(false);
   const autoPushTimerRef = useRef<number | null>(null);
   const autoDriveCheckedRef = useRef(false);
+  const pendingVerifiedResetEmailRef = useRef<string>('');
+  const pendingVerifiedResetAtRef = useRef<number>(0);
 
   useEffect(() => {
     return subscribeFirebaseAuth((user) => setFirebaseUser(user));
@@ -1296,6 +1298,22 @@ export function useShopStore() {
       const accounts = stateRef.current.accounts ?? [];
       const res = await authenticateByPin(accounts, username, pin);
       if (!res.ok) return { ok: false, error: res.error };
+      if (needsPinHashUpgrade(res.account.pinHash)) {
+        const upgradedHash = await hashPin(pin.trim());
+        const now = Date.now();
+        setState((prev) => ({
+          ...prev,
+          accounts: (prev.accounts ?? []).map((a) =>
+            a.uuid === res.account.uuid
+              ? { ...a, pinHash: upgradedHash, updatedAt: now }
+              : a
+          ),
+          settings:
+            prev.settings.pinHash === res.account.pinHash
+              ? { ...prev.settings, pinHash: upgradedHash }
+              : prev.settings,
+        }));
+      }
       persistLoginSession(res.account, rememberMe);
       return { ok: true };
     },
@@ -2149,18 +2167,40 @@ export function useShopStore() {
         const fbUser = await signInWithGoogleWeb();
         const email = (fbUser.email ?? '').trim().toLowerCase();
         if (!email) {
+          pendingVerifiedResetEmailRef.current = '';
+          pendingVerifiedResetAtRef.current = 0;
           return { ok: false, error: 'No Gmail address found on Google account' };
         }
         const expected = (expectedEmail ?? '').trim().toLowerCase();
         if (expected && expected.includes('@') && email !== expected) {
+          pendingVerifiedResetEmailRef.current = '';
+          pendingVerifiedResetAtRef.current = 0;
           return { ok: false, error: `Verified Gmail (${email}) does not match ${expected}` };
         }
+        const snap = stateRef.current;
+        const ownerEmailHint =
+          snap.settings.shopOwnerEmail || snap.settings.firebaseConnectedEmail;
+        const matchedTarget = resolvePinResetTargetAccount(
+          snap.accounts ?? [],
+          currentAccountUuid,
+          email,
+          ownerEmailHint
+        );
+        if (!matchedTarget) {
+          pendingVerifiedResetEmailRef.current = '';
+          pendingVerifiedResetAtRef.current = 0;
+          return { ok: false, error: 'NO_MATCHING_GMAIL_ACCOUNT' };
+        }
+        pendingVerifiedResetEmailRef.current = email;
+        pendingVerifiedResetAtRef.current = Date.now();
         return { ok: true, verifiedEmail: email };
       } catch (err) {
+        pendingVerifiedResetEmailRef.current = '';
+        pendingVerifiedResetAtRef.current = 0;
         return { ok: false, error: err instanceof Error ? err.message : 'Gmail verification failed' };
       }
     },
-    []
+    [currentAccountUuid]
   );
 
   const resetPinAfterGmailVerify = useCallback(
@@ -2169,20 +2209,31 @@ export function useShopStore() {
       if (!isValidPinFormat(clean)) {
         return { ok: false, error: 'INVALID_PIN_FORMAT' };
       }
+      const pendingEmail = pendingVerifiedResetEmailRef.current;
+      const pendingAt = pendingVerifiedResetAtRef.current;
+      const TTL_MS = 5 * 60 * 1000;
+      const emailLower = (verifiedEmail ?? '').trim().toLowerCase();
+      if (!pendingEmail || Date.now() - pendingAt > TTL_MS || (emailLower && emailLower !== pendingEmail)) {
+        pendingVerifiedResetEmailRef.current = '';
+        pendingVerifiedResetAtRef.current = 0;
+        return { ok: false, error: 'NO_MATCHING_GMAIL_ACCOUNT' };
+      }
+      const effectiveEmail = pendingEmail;
+      pendingVerifiedResetEmailRef.current = '';
+      pendingVerifiedResetAtRef.current = 0;
       const snap = stateRef.current;
       const ownerEmailHint =
         snap.settings.shopOwnerEmail || snap.settings.firebaseConnectedEmail;
       const resolvedTarget = resolvePinResetTargetAccount(
         snap.accounts ?? [],
         currentAccountUuid,
-        verifiedEmail,
+        effectiveEmail,
         ownerEmailHint
       );
       if (!resolvedTarget) {
         return { ok: false, error: 'NO_MATCHING_GMAIL_ACCOUNT' };
       }
       const hashed = await hashPin(clean);
-      const emailLower = (verifiedEmail ?? '').trim().toLowerCase();
       const now = Date.now();
 
       setState((prev) => {

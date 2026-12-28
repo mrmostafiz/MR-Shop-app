@@ -774,6 +774,7 @@ class TallyKhataAndAiTest {
 
     @Test
     fun `v1_9_4 loginWithGoogleAccount resolves admin, adopts display name, clears forced password, and logs audit`() = runTest {
+        prefs.setFirebaseConnected("", "")
         val fbUser = FirebaseUserSummary(
             uid = "google-uid-123",
             email = "owner@example.com",
@@ -793,10 +794,20 @@ class TallyKhataAndAiTest {
 
         val logs = db.auditLogDao().getAll()
         assertTrue(logs.any { it.action == "LOGIN_GOOGLE" && it.details.contains("owner@example.com") })
+
+        // Verify an unrelated Gmail cannot hijack an already-bound shop
+        val intruder = FirebaseUserSummary(
+            uid = "attacker-uid-999",
+            email = "attacker@example.com",
+            displayName = "Intruder"
+        )
+        val blocked = repo.loginWithGoogleAccount(intruder)
+        assertTrue(blocked is AuthResult.Error)
     }
 
     @Test
     fun `v1_9_6 saveUser preserves PIN and biometric state and loginWithPin accepts admin connected Gmail`() = runTest {
+        prefs.setFirebaseConnected("", "")
         val fbUser = FirebaseUserSummary(
             uid = "google-uid-admin",
             email = "owner.gmail@example.com",

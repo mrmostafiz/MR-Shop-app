@@ -442,9 +442,9 @@ export function resolvePinResetTargetAccount(
     const currUser = (current.username ?? '').trim().toLowerCase();
     if (currEmail === emailLower || currUser === emailLower) return current;
     if (
-      !currEmail &&
       current.role === 'ADMINISTRATOR' &&
-      (!ownerHint || ownerHint === emailLower)
+      ownerHint &&
+      ownerHint === emailLower
     ) {
       return current;
     }
@@ -462,13 +462,6 @@ export function resolvePinResetTargetAccount(
   if (directMatch) return directMatch;
 
   if (ownerHint && ownerHint === emailLower) {
-    return accounts.find((a) => a.isActive && a.role === 'ADMINISTRATOR');
-  }
-
-  const hasAnyEmailBoundAccount = accounts.some(
-    (a) => a.isActive && ((a.email ?? '').includes('@') || (a.username ?? '').includes('@'))
-  );
-  if (!ownerHint && !hasAnyEmailBoundAccount) {
     return accounts.find((a) => a.isActive && a.role === 'ADMINISTRATOR');
   }
 

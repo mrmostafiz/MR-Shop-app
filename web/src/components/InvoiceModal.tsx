@@ -33,7 +33,9 @@ export function InvoiceModal({
     sale.customPaymentMethod,
     invoiceLang
   );
-  const hasLogo = Boolean(settings.shopLogoData && settings.shopLogoData.startsWith('data:image/'));
+  const hasLogo = Boolean(
+    settings.shopLogoData && /^data:image\/(png|jpe?g|webp|gif);base64,/i.test(settings.shopLogoData)
+  );
   const hasFbUrl = Boolean(settings.facebookPageUrl && settings.facebookPageUrl.trim());
   const printCleanupRef = useRef<(() => void) | null>(null);
 

@@ -195,5 +195,23 @@ test('handles desktop Google auth callback and cancel endpoints', async (t) => {
   const cancelRes = await postJson('/__desktop_auth_cancel', { state: 'valid-state' });
   assert.equal(cancelRes.status, 200);
   assert.equal(cancelled.state, 'valid-state');
-});
 
+  const secRes = await httpGet(`${srv.url}/`);
+  assert.equal(secRes.headers['x-content-type-options'], 'nosniff');
+  assert.equal(secRes.headers['referrer-policy'], 'no-referrer');
+  assert.equal(secRes.headers['x-frame-options'], 'DENY');
+
+  const rebindRes = await new Promise((resolve, reject) => {
+    const req = http.request(
+      `${srv.url}/`,
+      { method: 'GET', headers: { Host: 'evil.example.com' } },
+      (res) => {
+        res.resume();
+        res.on('end', () => resolve({ status: res.statusCode }));
+      }
+    );
+    req.on('error', reject);
+    req.end();
+  });
+  assert.equal(rebindRes.status, 403);
+});

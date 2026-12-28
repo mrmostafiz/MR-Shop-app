@@ -94,7 +94,7 @@ function TallyAvatar({
   photoData?: string;
   sizeClass?: string;
 }) {
-  if (photoData && photoData.startsWith('data:image/')) {
+  if (photoData && /^data:image\/(png|jpe?g|webp|gif);base64,/i.test(photoData)) {
     return (
       <img
         src={photoData}

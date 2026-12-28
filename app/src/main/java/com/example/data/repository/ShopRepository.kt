@@ -135,12 +135,12 @@ class ShopRepository(
     private var failedAuthAttempts = 0
     private var authLockoutUntilMs = 0L
 
-    private fun remainingLockoutSeconds(): Int {
+    internal fun remainingLockoutSeconds(): Int {
         val remainMs = authLockoutUntilMs - System.currentTimeMillis()
         return if (remainMs > 0L) ((remainMs + 999L) / 1000L).toInt() else 0
     }
 
-    private fun recordAuthFailure() {
+    internal fun recordAuthFailure() {
         failedAuthAttempts++
         if (failedAuthAttempts >= 5) {
             val penaltyMultiplier = 1 shl (failedAuthAttempts - 5).coerceAtMost(3)
@@ -149,7 +149,7 @@ class ShopRepository(
         }
     }
 
-    private fun resetAuthFailures() {
+    internal fun resetAuthFailures() {
         failedAuthAttempts = 0
         authLockoutUntilMs = 0L
     }
@@ -264,6 +264,7 @@ class ShopRepository(
         val allUsers = db.userDao().getAll()
         val normalizedEmail = googleUser.email.trim().lowercase()
 
+        val settings = prefs.getSnapshot()
         val emailMatch = if (normalizedEmail.isNotBlank()) {
             allUsers.firstOrNull { it.username.trim().lowercase() == normalizedEmail }
         } else {
@@ -273,15 +274,26 @@ class ShopRepository(
             return AuthResult.Error("ACCOUNT_DISABLED")
         }
 
-        val target = emailMatch
-            ?: allUsers.firstOrNull {
-                it.isActive && it.username.equals("admin", ignoreCase = true)
-            }
-            ?: allUsers.firstOrNull {
-                it.isActive && UserRole.fromName(it.role) == UserRole.ADMINISTRATOR
-            }
-            ?: allUsers.firstOrNull { it.isActive }
-            ?: return AuthResult.Error("ACCOUNT_DISABLED")
+        val boundEmail = settings.firebaseConnectedEmail.trim().lowercase()
+        val boundUid = settings.firebaseUid.trim()
+        val ownerEmail = settings.shopOwnerEmail.trim().lowercase()
+        val hasBoundOwner = boundEmail.isNotBlank() ||
+            boundUid.isNotBlank() ||
+            ownerEmail.isNotBlank() ||
+            settings.shopOwnerUid.isNotBlank()
+        val matchesBoundOwner = (boundEmail.isNotBlank() && normalizedEmail == boundEmail) ||
+            (boundUid.isNotBlank() && googleUser.uid == boundUid) ||
+            (ownerEmail.isNotBlank() && normalizedEmail == ownerEmail)
+        val hasAnyEmailUser = allUsers.any { it.isActive && it.username.contains("@") }
+        val defaultAdmin = allUsers.firstOrNull {
+            it.isActive && it.username.equals("admin", ignoreCase = true)
+        } ?: allUsers.firstOrNull {
+            it.isActive && UserRole.fromName(it.role) == UserRole.ADMINISTRATOR
+        }
+        val canBindUnconfiguredShop = !hasBoundOwner && !hasAnyEmailUser && defaultAdmin?.mustChangePassword == true
+
+        val fallbackAdmin = if (matchesBoundOwner || canBindUnconfiguredShop) defaultAdmin else null
+        val target = emailMatch ?: fallbackAdmin ?: return AuthResult.Error("CLOUD_VERIFICATION_FAILED")
 
         val cleanDisplayName = googleUser.displayName.trim()
         val shouldUpdateProfile = target.mustChangePassword ||
@@ -503,7 +515,51 @@ class ShopRepository(
         prefs.setLoggedInUserUuid(null)
     }
 
+    suspend fun verifySessionUnlockPassword(userUuid: String, password: String): Boolean {
+        if (remainingLockoutSeconds() > 0) return false
+        val user = db.userDao().findByUuid(userUuid) ?: return false
+        if (!user.isActive || user.passwordHash.isBlank()) return false
+        val ok = PasswordHasher.verifyPassword(password, user.passwordHash)
+        if (ok) {
+            resetAuthFailures()
+            prefs.recordAuthTime(System.currentTimeMillis())
+        } else {
+            recordAuthFailure()
+        }
+        return ok
+    }
+
+    suspend fun verifySessionUnlockPin(userUuid: String, pin: String): Boolean {
+        if (remainingLockoutSeconds() > 0) return false
+        val user = db.userDao().findByUuid(userUuid) ?: return false
+        val cleanPin = pin.trim()
+        if (!user.isActive || user.pinHash.isBlank()) return false
+        val ok = PasswordHasher.verifyFlexiblePin(cleanPin, user.pinHash)
+        if (ok) {
+            resetAuthFailures()
+            if (!user.pinHash.contains(":")) {
+                db.userDao().upsert(
+                    user.copy(
+                        pinHash = PasswordHasher.hashPin(cleanPin),
+                        updatedAt = System.currentTimeMillis()
+                    )
+                )
+            }
+            prefs.recordAuthTime(System.currentTimeMillis())
+        } else {
+            recordAuthFailure()
+        }
+        return ok
+    }
+
+    private fun validateNewPassword(rawPassword: String): String? {
+        if (rawPassword.length < 8) return "Password must be at least 8 characters"
+        if (rawPassword == "ChangeMe123!") return "Choose a stronger password than the default"
+        return null
+    }
+
     suspend fun changePassword(userUuid: String, newPassword: String): UserEntity? {
+        if (validateNewPassword(newPassword) != null) return null
         val existing = db.userDao().findByUuid(userUuid) ?: return null
         val updated = existing.copy(
             passwordHash = PasswordHasher.hashPassword(newPassword),
@@ -528,11 +584,25 @@ class ShopRepository(
         if (!hasPermission(actor, AppPermission.MANAGE_USERS)) {
             return Result.failure(SecurityException("Permission denied"))
         }
+        val actorRole = UserRole.fromName(actor.role)
+        if (role == UserRole.ADMINISTRATOR && actorRole != UserRole.ADMINISTRATOR) {
+            return Result.failure(SecurityException("Only an Administrator can grant Administrator role"))
+        }
         return runCatching {
             val now = System.currentTimeMillis()
             val existing = existingUuid?.let { db.userDao().findByUuid(it) }
+            if (existing != null && existing.uuid == actor.uuid && !isActive) {
+                throw IllegalArgumentException("You cannot deactivate your own account")
+            }
+            if (existing != null && UserRole.fromName(existing.role) == UserRole.ADMINISTRATOR && actorRole != UserRole.ADMINISTRATOR) {
+                throw SecurityException("Only an Administrator can modify an Administrator account")
+            }
             val passwordHash = when {
-                !rawPassword.isNullOrBlank() -> PasswordHasher.hashPassword(rawPassword)
+                !rawPassword.isNullOrBlank() -> {
+                    val pwErr = validateNewPassword(rawPassword)
+                    if (pwErr != null) throw IllegalArgumentException(pwErr)
+                    PasswordHasher.hashPassword(rawPassword)
+                }
                 existing != null -> existing.passwordHash
                 else -> throw IllegalArgumentException("Password is required")
             }
@@ -568,9 +638,14 @@ class ShopRepository(
             return Result.failure(SecurityException("Cannot delete user"))
         }
         return runCatching {
+            val target = db.userDao().findByUuid(targetUuid)
+            if (target != null && UserRole.fromName(target.role) == UserRole.ADMINISTRATOR && UserRole.fromName(actor.role) != UserRole.ADMINISTRATOR) {
+                throw SecurityException("Only an Administrator can delete an Administrator account")
+            }
+            val deletePayload = JSONObject().put("uuid", targetUuid).toString()
             db.withTransaction {
                 db.userDao().deleteByUuid(targetUuid)
-                enqueueSync("USERS", targetUuid, "DELETE", "{\"uuid\":\"$targetUuid\"}", actor.uuid)
+                enqueueSync("USERS", targetUuid, "DELETE", deletePayload, actor.uuid)
                 logAuditInternal(actor, "DELETE_USER", "USERS", targetUuid, "Deleted user")
             }
             syncManager.scheduleImmediateSync()

@@ -239,6 +239,9 @@ class MainViewModel(val repository: ShopRepository) : ViewModel() {
     val ownerDevices: StateFlow<List<DeviceRegistrationCloud>> = _ownerDevices.asStateFlow()
 
     private var pendingGoogleUser: FirebaseUserSummary? = null
+    private var pendingVerifiedResetEmail: String? = null
+    private var pendingVerifiedResetAtMs: Long = 0L
+    private val pinResetVerificationTtlMs: Long = 5 * 60 * 1000L
 
     private val _authMessage = MutableStateFlow<String?>(null)
     val authMessage: StateFlow<String?> = _authMessage.asStateFlow()
@@ -593,9 +596,8 @@ class MainViewModel(val repository: ShopRepository) : ViewModel() {
     fun unlockSessionWithPassword(password: String, onResult: (Boolean) -> Unit) {
         val user = currentUser.value ?: return
         viewModelScope.launch {
-            val ok = PasswordHasher.verifyPassword(password, user.passwordHash)
+            val ok = repository.verifySessionUnlockPassword(user.uuid, password)
             if (ok) {
-                repository.prefs.recordAuthTime(System.currentTimeMillis())
                 _isSessionLocked.value = false
             }
             onResult(ok)
@@ -605,9 +607,8 @@ class MainViewModel(val repository: ShopRepository) : ViewModel() {
     fun unlockSessionWithPin(pin: String, onResult: (Boolean) -> Unit) {
         val user = currentUser.value ?: return
         viewModelScope.launch {
-            val ok = user.pinHash.isNotBlank() && PasswordHasher.verifyFlexiblePin(pin.trim(), user.pinHash)
+            val ok = repository.verifySessionUnlockPin(user.uuid, pin)
             if (ok) {
-                repository.prefs.recordAuthTime(System.currentTimeMillis())
                 _isSessionLocked.value = false
             }
             onResult(ok)
@@ -954,15 +955,43 @@ class MainViewModel(val repository: ShopRepository) : ViewModel() {
             repository.firebaseSync.signInWithGoogle(activity)
                 .onSuccess { fbUser ->
                     val verified = fbUser.email.trim()
+                    val verifiedLower = verified.lowercase()
                     val cleanExpected = expectedEmail.trim().lowercase()
-                    if (cleanExpected.contains("@") && verified.lowercase() != cleanExpected) {
-                        onDone(Result.failure(IllegalStateException("Verified Gmail ($verified) does not match $expectedEmail")))
-                    } else {
-                        repository.prefs.setFirebaseConnected(fbUser.uid, fbUser.email)
-                        onDone(Result.success(verified.ifBlank { fbUser.uid }))
+                    if (verifiedLower.isBlank() || !verifiedLower.contains("@")) {
+                        pendingVerifiedResetEmail = null
+                        pendingVerifiedResetAtMs = 0L
+                        onDone(Result.failure(IllegalStateException("Verified Google account has no email address")))
+                        return@onSuccess
                     }
+                    if (cleanExpected.contains("@") && verifiedLower != cleanExpected) {
+                        pendingVerifiedResetEmail = null
+                        pendingVerifiedResetAtMs = 0L
+                        onDone(Result.failure(IllegalStateException("Verified Gmail ($verified) does not match $expectedEmail")))
+                        return@onSuccess
+                    }
+                    val snap = repository.prefs.getSnapshot()
+                    val activeUsers = repository.db.userDao().getAll().filter { it.isActive }
+                    val matchesKnownUser = activeUsers.any {
+                        it.username.trim().lowercase() == verifiedLower
+                    }
+                    val matchesBoundOwner =
+                        (snap.firebaseConnectedEmail.isNotBlank() &&
+                            snap.firebaseConnectedEmail.trim().lowercase() == verifiedLower) ||
+                            (snap.shopOwnerEmail.isNotBlank() &&
+                                snap.shopOwnerEmail.trim().lowercase() == verifiedLower)
+                    if (!matchesKnownUser && !matchesBoundOwner) {
+                        pendingVerifiedResetEmail = null
+                        pendingVerifiedResetAtMs = 0L
+                        onDone(Result.failure(IllegalStateException("Verified Gmail ($verified) is not linked to any active account in this shop")))
+                        return@onSuccess
+                    }
+                    pendingVerifiedResetEmail = verifiedLower
+                    pendingVerifiedResetAtMs = System.currentTimeMillis()
+                    onDone(Result.success(verified))
                 }
                 .onFailure { err ->
+                    pendingVerifiedResetEmail = null
+                    pendingVerifiedResetAtMs = 0L
                     onDone(Result.failure(err))
                 }
         }
@@ -974,10 +1003,36 @@ class MainViewModel(val repository: ShopRepository) : ViewModel() {
         onDone: (Result<Unit>) -> Unit
     ) {
         viewModelScope.launch {
+            val verifiedEmail = pendingVerifiedResetEmail
+            val verifiedAt = pendingVerifiedResetAtMs
+            val now = System.currentTimeMillis()
+            if (verifiedEmail.isNullOrBlank() || (now - verifiedAt) > pinResetVerificationTtlMs) {
+                pendingVerifiedResetEmail = null
+                pendingVerifiedResetAtMs = 0L
+                onDone(Result.failure(SecurityException("Please verify your Gmail again before resetting PIN")))
+                return@launch
+            }
+            val targetUser = repository.db.userDao().findByUuid(targetUserUuid)
+            val snap = repository.prefs.getSnapshot()
+            val targetMatchesEmail = targetUser != null && targetUser.isActive && (
+                targetUser.username.trim().lowercase() == verifiedEmail ||
+                    (UserRole.fromName(targetUser.role) == UserRole.ADMINISTRATOR &&
+                        ((snap.firebaseConnectedEmail.isNotBlank() &&
+                            snap.firebaseConnectedEmail.trim().lowercase() == verifiedEmail) ||
+                            (snap.shopOwnerEmail.isNotBlank() &&
+                                snap.shopOwnerEmail.trim().lowercase() == verifiedEmail)))
+                )
+            if (!targetMatchesEmail) {
+                pendingVerifiedResetEmail = null
+                pendingVerifiedResetAtMs = 0L
+                onDone(Result.failure(SecurityException("Verified Gmail does not match the selected account")))
+                return@launch
+            }
+            pendingVerifiedResetEmail = null
+            pendingVerifiedResetAtMs = 0L
             val res = repository.resetPinAfterEmailVerification(targetUserUuid, newPin)
             if (res.isSuccess) {
                 _isSessionLocked.value = false
-                val snap = repository.prefs.getSnapshot()
                 val updatedHash = repository.db.userDao().findByUuid(targetUserUuid)?.pinHash.orEmpty()
                 if (snap.shopOwnerUid.isNotBlank() &&
                     snap.firebaseUid.isNotBlank() &&
@@ -1231,13 +1286,12 @@ class MainViewModel(val repository: ShopRepository) : ViewModel() {
     ) {
         val user = currentUser.value ?: return
         viewModelScope.launch {
-            val isGoogleAccount = user.username.contains("@") && settings.value.firebaseUid.isNotBlank()
-            if (!isGoogleAccount && !PasswordHasher.verifyPassword(currentPassword, user.passwordHash)) {
+            if (user.passwordHash.isNotBlank() && !PasswordHasher.verifyPassword(currentPassword, user.passwordHash)) {
                 onResult(false)
                 return@launch
             }
-            repository.changePassword(user.uuid, newPassword)
-            onResult(true)
+            val updated = repository.changePassword(user.uuid, newPassword)
+            onResult(updated != null)
         }
     }
 

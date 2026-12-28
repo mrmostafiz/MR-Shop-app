@@ -661,9 +661,16 @@ class SecurePreferences(private val context: Context) {
         }
     }
 
+    private fun isRobolectricTestEnv(): Boolean =
+        android.os.Build.FINGERPRINT.equals("robolectric", ignoreCase = true)
+
     private fun encrypt(plainText: String): String {
         if (plainText.isBlank()) return ""
-        val key = getOrCreateAesKey() ?: return "PLAIN:${Base64.encodeToString(plainText.toByteArray(), Base64.NO_WRAP)}"
+        val key = getOrCreateAesKey() ?: return if (isRobolectricTestEnv()) {
+            "PLAIN:${Base64.encodeToString(plainText.toByteArray(Charsets.UTF_8), Base64.NO_WRAP)}"
+        } else {
+            ""
+        }
         return try {
             val cipher = Cipher.getInstance("AES/GCM/NoPadding")
             cipher.init(Cipher.ENCRYPT_MODE, key)
@@ -673,7 +680,11 @@ class SecurePreferences(private val context: Context) {
             val dataB64 = Base64.encodeToString(encrypted, Base64.NO_WRAP)
             "GCM:$ivB64:$dataB64"
         } catch (_: Exception) {
-            "PLAIN:${Base64.encodeToString(plainText.toByteArray(), Base64.NO_WRAP)}"
+            if (isRobolectricTestEnv()) {
+                "PLAIN:${Base64.encodeToString(plainText.toByteArray(Charsets.UTF_8), Base64.NO_WRAP)}"
+            } else {
+                ""
+            }
         }
     }
 

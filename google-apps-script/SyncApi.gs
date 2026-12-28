@@ -78,11 +78,25 @@ function handleBatchSync(ss, events) {
         continue;
       }
 
+      var op = String(ev.operation || "UPSERT").toUpperCase();
+      if (op !== "UPSERT" && op !== "DELETE") {
+        continue;
+      }
+
       var sheet = ss.getSheetByName(sheetName);
-      var payload = typeof ev.payload === "string" ? JSON.parse(ev.payload) : (ev.payload || {});
+      var payload = {};
+      if (typeof ev.payload === "string") {
+        try {
+          payload = JSON.parse(ev.payload);
+        } catch (_parseErr) {
+          continue;
+        }
+      } else if (ev.payload && typeof ev.payload === "object") {
+        payload = ev.payload;
+      }
       var uuid = String(ev.entityUuid || payload.uuid || "");
 
-      if (ev.operation === "DELETE") {
+      if (op === "DELETE") {
         var idxMapDel = getExistingUuidRowIndexMap(sheet);
         if (idxMapDel[uuid]) {
           sheet.deleteRow(idxMapDel[uuid].rowNumber);

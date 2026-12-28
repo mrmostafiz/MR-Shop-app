@@ -484,12 +484,16 @@ export function mergeCloudDocsIntoState(
           shopAddress:
             typeof payload.shopAddress === 'string' ? payload.shopAddress : nextSettings.shopAddress,
           shopLogoData:
-            logoCandidate !== undefined && (logoCandidate === '' || logoCandidate.startsWith('data:image/'))
+            logoCandidate !== undefined &&
+            (logoCandidate === '' || /^data:image\/(png|jpe?g|webp|gif);base64,/i.test(logoCandidate))
               ? logoCandidate
               : nextSettings.shopLogoData,
           facebookPageUrl:
             typeof payload.facebookPageUrl === 'string'
-              ? payload.facebookPageUrl
+              ? (() => {
+                  const clean = payload.facebookPageUrl.trim();
+                  return clean === '' || /^https?:\/\//i.test(clean) ? clean : '';
+                })()
               : nextSettings.facebookPageUrl,
           invoiceLanguage:
             payload.invoiceLanguage === 'en'

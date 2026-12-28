@@ -36,8 +36,29 @@ class AppsScriptApi(
 
     private fun validateWebAppUrl(webAppUrl: String): String? {
         val trimmed = webAppUrl.trim()
-        if (trimmed.isBlank() || !trimmed.startsWith("https://")) {
+        if (trimmed.isBlank() || !trimmed.startsWith("https://", ignoreCase = true)) {
             return "Invalid Apps Script HTTPS URL"
+        }
+        val parsed = runCatching { java.net.URI(trimmed) }.getOrNull()
+            ?: return "Invalid Apps Script HTTPS URL"
+        if (!parsed.rawUserInfo.isNullOrBlank()) {
+            return "Credentials are not allowed in Apps Script URL"
+        }
+        val host = parsed.host?.lowercase()?.trimEnd('.').orEmpty()
+        if (host.isBlank() || host == "localhost" || host == "0.0.0.0" || host == "::1" || host == "[::1]") {
+            return "Invalid Apps Script host"
+        }
+        val ipv4 = Regex("^(\\d{1,3})\\.(\\d{1,3})\\.(\\d{1,3})\\.(\\d{1,3})$").matchEntire(host)
+        if (ipv4 != null) {
+            val a = ipv4.groupValues[1].toIntOrNull() ?: 999
+            val b = ipv4.groupValues[2].toIntOrNull() ?: 999
+            val isPrivate = a == 10 || a == 127 || a == 0 ||
+                (a == 169 && b == 254) ||
+                (a == 172 && b in 16..31) ||
+                (a == 192 && b == 168)
+            if (isPrivate) {
+                return "Private network URLs are not allowed for Apps Script"
+            }
         }
         if (trimmed.endsWith("/dev") || trimmed.contains("/dev?")) {
             return "Use the deployed /exec URL instead of /dev"

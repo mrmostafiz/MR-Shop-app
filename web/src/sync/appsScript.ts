@@ -17,13 +17,50 @@ export function formatSheetsHttpError(status: number, bodyText: string): string 
   return `Google Sheets HTTP ${status}`;
 }
 
-export async function pingAppsScript(webAppUrl: string, spreadsheetId: string): Promise<PingResult> {
+function validateAppsScriptUrl(webAppUrl: string): string | null {
   const cleanUrl = webAppUrl.trim();
-  if (!cleanUrl || !cleanUrl.startsWith('https://')) {
-    return { success: false, message: 'Invalid Apps Script HTTPS URL' };
+  if (!cleanUrl || !cleanUrl.toLowerCase().startsWith('https://')) {
+    return 'Invalid Apps Script HTTPS URL';
+  }
+  let parsed: URL;
+  try {
+    parsed = new URL(cleanUrl);
+  } catch {
+    return 'Invalid Apps Script HTTPS URL';
+  }
+  if (parsed.username || parsed.password) {
+    return 'Credentials are not allowed in Apps Script URL';
+  }
+  const host = parsed.hostname.toLowerCase().replace(/\.$/, '');
+  if (!host || host === 'localhost' || host === '0.0.0.0' || host === '::1' || host === '[::1]') {
+    return 'Invalid Apps Script host';
+  }
+  const ipv4Match = host.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
+  if (ipv4Match) {
+    const a = Number(ipv4Match[1]);
+    const b = Number(ipv4Match[2]);
+    const isPrivate =
+      a === 10 ||
+      a === 127 ||
+      a === 0 ||
+      (a === 169 && b === 254) ||
+      (a === 172 && b >= 16 && b <= 31) ||
+      (a === 192 && b === 168);
+    if (isPrivate) {
+      return 'Private network URLs are not allowed for Apps Script';
+    }
   }
   if (/\/dev(\?|$)/.test(cleanUrl)) {
-    return { success: false, message: 'Use deployed /exec URL instead of /dev' };
+    return 'Use deployed /exec URL instead of /dev';
+  }
+  return null;
+}
+
+export async function pingAppsScript(webAppUrl: string, spreadsheetId: string): Promise<PingResult> {
+  const cleanUrl = webAppUrl.trim();
+  const validationError = validateAppsScriptUrl(cleanUrl);
+  if (validationError) {
+    return { success: false, message: validationError };
   }
   try {
     const res = await fetch(cleanUrl, {
@@ -64,11 +101,9 @@ export async function syncBatchToAppsScript(
 ): Promise<{ success: boolean; acceptedUuids: string[]; error?: string }> {
   if (events.length === 0) return { success: true, acceptedUuids: [] };
   const cleanUrl = webAppUrl.trim();
-  if (!cleanUrl || !cleanUrl.startsWith('https://')) {
-    return { success: false, acceptedUuids: [], error: 'Invalid Apps Script HTTPS URL' };
-  }
-  if (/\/dev(\?|$)/.test(cleanUrl)) {
-    return { success: false, acceptedUuids: [], error: 'Use deployed /exec URL instead of /dev' };
+  const validationError = validateAppsScriptUrl(cleanUrl);
+  if (validationError) {
+    return { success: false, acceptedUuids: [], error: validationError };
   }
 
   try {

@@ -1018,6 +1018,21 @@ fun AdminAuthorizationDialog(
     }
     var adminPassword by remember { mutableStateOf("") }
     var errorText by remember { mutableStateOf<String?>(null) }
+    var failedAttempts by remember { mutableStateOf(0) }
+    var lockoutUntilMs by remember { mutableStateOf(0L) }
+    var lockoutRemainSec by remember { mutableStateOf(0) }
+
+    LaunchedEffect(lockoutUntilMs) {
+        while (true) {
+            val remMs = lockoutUntilMs - System.currentTimeMillis()
+            if (remMs <= 0L) {
+                lockoutRemainSec = 0
+                break
+            }
+            lockoutRemainSec = ((remMs + 999L) / 1000L).toInt()
+            delay(500L)
+        }
+    }
 
     val canBioAdmin = UserRole.fromName(currentUser.role) == UserRole.ADMINISTRATOR &&
         currentUser.biometricEnabled &&
@@ -1035,6 +1050,7 @@ fun AdminAuthorizationDialog(
                     label = { Text(strings.password) },
                     visualTransformation = PasswordVisualTransformation(),
                     singleLine = true,
+                    enabled = lockoutRemainSec == 0,
                     modifier = Modifier.fillMaxWidth()
                 )
                 if (canBioAdmin && activity != null) {
@@ -1047,7 +1063,11 @@ fun AdminAuthorizationDialog(
                                 negativeButtonText = strings.cancel
                             ) { outcome ->
                                 when (outcome) {
-                                    BiometricOutcome.Success -> onAuthorized()
+                                    BiometricOutcome.Success -> {
+                                        failedAttempts = 0
+                                        lockoutUntilMs = 0L
+                                        onAuthorized()
+                                    }
                                     BiometricOutcome.BiometricChangedInvalidated -> errorText = strings.biometricChangedMsg
                                     is BiometricOutcome.CancelledOrFailed -> errorText = outcome.message
                                 }
@@ -1060,18 +1080,40 @@ fun AdminAuthorizationDialog(
                         Text(strings.unlockWithFingerprint)
                     }
                 }
-                errorText?.takeIf { it.isNotBlank() }?.let { msg ->
-                    Text(msg, color = ExpenseCoral, style = MaterialTheme.typography.bodySmall)
+                if (lockoutRemainSec > 0) {
+                    Text(
+                        "${strings.loginLockedOutPrefix}$lockoutRemainSec${strings.loginLockedOutSuffix}",
+                        color = ExpenseCoral,
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                } else {
+                    errorText?.takeIf { it.isNotBlank() }?.let { msg ->
+                        Text(msg, color = ExpenseCoral, style = MaterialTheme.typography.bodySmall)
+                    }
                 }
             }
         },
         confirmButton = {
             Button(
                 onClick = {
+                    if (lockoutRemainSec > 0) return@Button
                     val matched = adminUsers.any { PasswordHasher.verifyPassword(adminPassword, it.passwordHash) }
-                    if (matched) onAuthorized() else errorText = strings.invalidCredentials
+                    if (matched) {
+                        failedAttempts = 0
+                        lockoutUntilMs = 0L
+                        onAuthorized()
+                    } else {
+                        failedAttempts++
+                        if (failedAttempts >= 5) {
+                            val mult = 1 shl (failedAttempts - 5).coerceAtMost(3)
+                            val sec = (30 * mult).coerceAtMost(300)
+                            lockoutUntilMs = System.currentTimeMillis() + sec * 1000L
+                            lockoutRemainSec = sec
+                        }
+                        errorText = strings.invalidCredentials
+                    }
                 },
-                enabled = adminPassword.isNotBlank(),
+                enabled = adminPassword.isNotBlank() && lockoutRemainSec == 0,
                 colors = ButtonDefaults.buttonColors(containerColor = PrimaryBlue)
             ) {
                 Text(strings.confirm)

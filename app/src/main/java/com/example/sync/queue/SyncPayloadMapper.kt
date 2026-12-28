@@ -218,8 +218,13 @@ object SyncPayloadMapper {
         put("shopAddress", settings.shopAddress)
         put("shopPhone", settings.shopPhone)
         put("shopEmail", settings.shopEmail)
-        put("shopLogoData", settings.shopLogoUri.takeIf { it.startsWith("data:image/") } ?: "")
-        put("facebookPageUrl", settings.facebookPageUrl)
+        val safeLogoRegex = Regex("^data:image/(png|jpe?g|webp|gif);base64,", RegexOption.IGNORE_CASE)
+        val fbRaw = settings.facebookPageUrl.trim()
+        val safeFbUrl = if (fbRaw.startsWith("https://", ignoreCase = true) ||
+            fbRaw.startsWith("http://", ignoreCase = true)
+        ) fbRaw else ""
+        put("shopLogoData", settings.shopLogoUri.takeIf { safeLogoRegex.containsMatchIn(it) } ?: "")
+        put("facebookPageUrl", safeFbUrl)
         put("invoiceFooter", settings.invoiceFooter)
         put("invoiceLanguage", settings.invoiceLanguage.code)
         put("updatedAt", updatedAt)
