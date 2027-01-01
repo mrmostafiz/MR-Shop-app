@@ -460,6 +460,7 @@ export function App() {
                 t={t}
                 onSetInvoiceLanguage={store.setInvoiceLanguage}
                 onCompleteSale={store.completeSale}
+                onExit={() => navigateTo('dashboard')}
               />
             )}
             {activeTab === 'products' && (
