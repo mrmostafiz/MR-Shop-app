@@ -37,8 +37,9 @@ if ('serviceWorker' in navigator && !desktopAuthState) {
       window.location.reload();
     });
 
+    const baseUrl = import.meta.env.BASE_URL;
     navigator.serviceWorker
-      .register('/sw.js', { updateViaCache: 'none' })
+      .register(`${baseUrl}sw.js`, { scope: baseUrl, updateViaCache: 'none' })
       .then((reg) => {
         const triggerUpdate = () => {
           const now = Date.now();

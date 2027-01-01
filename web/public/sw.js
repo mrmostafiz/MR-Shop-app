@@ -1,6 +1,12 @@
-const CACHE_NAME = 'mr-shop-shell-v1.9.12-r2';
-const SHELL_ASSETS = ['/', '/index.html', '/icon.svg', '/manifest.webmanifest'];
-const NETWORK_FIRST_PATHS = new Set(['/', '/index.html', '/manifest.webmanifest']);
+const CACHE_NAME = 'mr-shop-shell-v1.9.12-r3';
+const BASE_PATH = new URL(self.registration.scope).pathname.replace(/\/?$/, '/');
+const INDEX_URL = `${BASE_PATH}index.html`;
+const MANIFEST_URL = `${BASE_PATH}manifest.webmanifest`;
+const ICON_URL = `${BASE_PATH}icon.svg`;
+const SW_URL = `${BASE_PATH}sw.js`;
+const ASSETS_PREFIX = `${BASE_PATH}assets/`;
+const SHELL_ASSETS = [BASE_PATH, INDEX_URL, ICON_URL, MANIFEST_URL];
+const NETWORK_FIRST_PATHS = new Set([BASE_PATH, INDEX_URL, MANIFEST_URL]);
 
 self.addEventListener('install', (event) => {
   self.skipWaiting();
@@ -33,10 +39,10 @@ self.addEventListener('fetch', (event) => {
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
-  if (url.pathname === '/sw.js') return;
+  if (url.pathname === SW_URL) return;
 
   if (req.mode === 'navigate' || NETWORK_FIRST_PATHS.has(url.pathname)) {
-    const cacheKey = req.mode === 'navigate' ? '/index.html' : req;
+    const cacheKey = req.mode === 'navigate' ? INDEX_URL : req;
     event.respondWith(
       fetch(req, { cache: 'no-cache' })
         .then((res) => {
@@ -51,7 +57,7 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  if (url.pathname.startsWith('/assets/')) {
+  if (url.pathname.startsWith(ASSETS_PREFIX)) {
     event.respondWith(
       caches.open(CACHE_NAME).then((cache) =>
         cache.match(req).then((cached) => {

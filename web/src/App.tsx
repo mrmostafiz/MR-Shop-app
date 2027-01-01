@@ -217,7 +217,7 @@ export function App() {
     return (
       <div className="min-h-screen flex flex-col items-center justify-center bg-[#FFC400] px-4 text-center">
         <div className="flex h-20 w-20 items-center justify-center rounded-3xl bg-white p-2 shadow-xl">
-          <img src="/icon.svg" alt="MR Shop" className="h-full w-full object-contain" />
+          <img src={`${import.meta.env.BASE_URL}icon.svg`} alt="MR Shop" className="h-full w-full object-contain" />
         </div>
         <h1 className="mt-4 text-2xl font-extrabold text-[#0D2B5C]">{t.appName}</h1>
         <p className="mt-1 text-xs font-semibold text-[#0D2B5C]/75">{t.tagline}</p>
@@ -275,7 +275,7 @@ export function App() {
       <header className="no-print sticky top-0 z-30 border-b border-[#E5AE00] bg-[#FFC400] shadow-sm">
         <div className="mx-auto flex max-w-7xl items-center justify-between px-4 py-3">
           <div className="flex items-center gap-3">
-            <img src="/icon.svg" alt="MR Shop" className="h-9 w-9 rounded-xl shadow-sm" />
+            <img src={`${import.meta.env.BASE_URL}icon.svg`} alt="MR Shop" className="h-9 w-9 rounded-xl shadow-sm" />
             <div>
               <h1 className="text-base font-extrabold leading-tight text-[#0D2B5C]">
                 {store.state.settings.shopName}

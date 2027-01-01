@@ -310,7 +310,7 @@ export function LoginScreen({
         <div className="mx-auto max-w-md text-center mt-5">
           <div className="mx-auto mb-3 flex h-16 w-16 items-center justify-center overflow-hidden rounded-2xl bg-white shadow-md border border-[#E5AE00]/40 p-1.5">
             <img
-              src={shopLogoData || '/icon.svg'}
+              src={shopLogoData || `${import.meta.env.BASE_URL}icon.svg`}
               alt={shopName}
               className="h-full w-full object-contain rounded-xl"
             />
