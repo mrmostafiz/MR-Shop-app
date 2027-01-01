@@ -263,7 +263,7 @@ export function GoogleShopConnectModal({
 
               <div className="rounded-2xl border border-gray-200 bg-gray-50 p-3.5 text-left text-xs space-y-1.5">
                 <div className="flex justify-between">
-                  <span className="text-gray-500">{t.shopName}:</span>
+                  <span className="text-gray-500">{lang === 'bn' ? 'দোকানের নাম' : 'Shop Name'}:</span>
                   <span className="font-bold text-[#0D2B5C]">
                     {setupState.invite.shopName || setupState.invite.ownerEmail}
                   </span>

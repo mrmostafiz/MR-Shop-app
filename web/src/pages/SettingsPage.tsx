@@ -126,8 +126,11 @@ interface Props {
   onUpdateSettings: (patch: Partial<ShopSettings>) => void;
   onSaveShopProfile: (patch: {
     shopName?: string;
+    shopNameBn?: string;
     shopPhone?: string;
+    shopPhoneBn?: string;
     shopAddress?: string;
+    shopAddressBn?: string;
     shopLogoData?: string;
     facebookPageUrl?: string;
     invoiceLanguage?: LanguageCode;
@@ -230,8 +233,11 @@ export function SettingsPage({
   const canConfigureSheets = hasPermission(currentAccount, 'CONFIGURE_SHEETS');
   const canBackupRestore = hasPermission(currentAccount, 'BACKUP_RESTORE');
   const [shopName, setShopName] = useState(state.settings.shopName);
+  const [shopNameBn, setShopNameBn] = useState(state.settings.shopNameBn ?? '');
   const [shopPhone, setShopPhone] = useState(state.settings.shopPhone);
+  const [shopPhoneBn, setShopPhoneBn] = useState(state.settings.shopPhoneBn ?? '');
   const [shopAddress, setShopAddress] = useState(state.settings.shopAddress);
+  const [shopAddressBn, setShopAddressBn] = useState(state.settings.shopAddressBn ?? '');
   const [shopLogoData, setShopLogoData] = useState(state.settings.shopLogoData);
   const [facebookPageUrl, setFacebookPageUrl] = useState(state.settings.facebookPageUrl);
   const [profileSavedMsg, setProfileSavedMsg] = useState('');
@@ -293,8 +299,11 @@ export function SettingsPage({
 
   useEffect(() => {
     setShopName(state.settings.shopName);
+    setShopNameBn(state.settings.shopNameBn ?? '');
     setShopPhone(state.settings.shopPhone);
+    setShopPhoneBn(state.settings.shopPhoneBn ?? '');
     setShopAddress(state.settings.shopAddress);
+    setShopAddressBn(state.settings.shopAddressBn ?? '');
     setShopLogoData(state.settings.shopLogoData);
     setFacebookPageUrl(state.settings.facebookPageUrl);
     setAppsScriptUrl(state.settings.appsScriptUrl);
@@ -304,8 +313,11 @@ export function SettingsPage({
     setNotifyLowStock(state.settings.notifyLowStock !== false);
   }, [
     state.settings.shopName,
+    state.settings.shopNameBn,
     state.settings.shopPhone,
+    state.settings.shopPhoneBn,
     state.settings.shopAddress,
+    state.settings.shopAddressBn,
     state.settings.shopLogoData,
     state.settings.facebookPageUrl,
     state.settings.appsScriptUrl,
@@ -1209,24 +1221,66 @@ export function SettingsPage({
               </div>
             </div>
 
-            <input
-              placeholder={t.shopName}
-              value={shopName}
-              onChange={(e) => setShopName(e.target.value)}
-              className="w-full rounded-xl border border-gray-300 px-3 py-2"
-            />
-            <input
-              placeholder={t.shopPhone}
-              value={shopPhone}
-              onChange={(e) => setShopPhone(e.target.value)}
-              className="w-full rounded-xl border border-gray-300 px-3 py-2"
-            />
-            <input
-              placeholder={t.shopAddress}
-              value={shopAddress}
-              onChange={(e) => setShopAddress(e.target.value)}
-              className="w-full rounded-xl border border-gray-300 px-3 py-2"
-            />
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+              <label className="block space-y-1">
+                <span className="text-xs font-medium text-gray-600">{t.shopName}</span>
+                <input
+                  placeholder={t.shopName}
+                  value={shopName}
+                  onChange={(e) => setShopName(e.target.value)}
+                  className="w-full rounded-xl border border-gray-300 px-3 py-2"
+                />
+              </label>
+              <label className="block space-y-1">
+                <span className="text-xs font-medium text-gray-600">{t.shopNameBn}</span>
+                <input
+                  placeholder={t.shopNameBn}
+                  value={shopNameBn}
+                  onChange={(e) => setShopNameBn(e.target.value)}
+                  className="w-full rounded-xl border border-gray-300 px-3 py-2"
+                />
+              </label>
+            </div>
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+              <label className="block space-y-1">
+                <span className="text-xs font-medium text-gray-600">{t.shopPhone}</span>
+                <input
+                  placeholder={t.shopPhone}
+                  value={shopPhone}
+                  onChange={(e) => setShopPhone(e.target.value)}
+                  className="w-full rounded-xl border border-gray-300 px-3 py-2"
+                />
+              </label>
+              <label className="block space-y-1">
+                <span className="text-xs font-medium text-gray-600">{t.shopPhoneBn}</span>
+                <input
+                  placeholder={t.shopPhoneBn}
+                  value={shopPhoneBn}
+                  onChange={(e) => setShopPhoneBn(e.target.value)}
+                  className="w-full rounded-xl border border-gray-300 px-3 py-2"
+                />
+              </label>
+            </div>
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+              <label className="block space-y-1">
+                <span className="text-xs font-medium text-gray-600">{t.shopAddress}</span>
+                <input
+                  placeholder={t.shopAddress}
+                  value={shopAddress}
+                  onChange={(e) => setShopAddress(e.target.value)}
+                  className="w-full rounded-xl border border-gray-300 px-3 py-2"
+                />
+              </label>
+              <label className="block space-y-1">
+                <span className="text-xs font-medium text-gray-600">{t.shopAddressBn}</span>
+                <input
+                  placeholder={t.shopAddressBn}
+                  value={shopAddressBn}
+                  onChange={(e) => setShopAddressBn(e.target.value)}
+                  className="w-full rounded-xl border border-gray-300 px-3 py-2"
+                />
+              </label>
+            </div>
             <input
               placeholder={`${t.facebookPageUrlLabel} (https://facebook.com/...)`}
               value={facebookPageUrl}
@@ -1239,8 +1293,11 @@ export function SettingsPage({
                 onClick={() => {
                   onSaveShopProfile({
                     shopName: shopName.trim() || 'MR Shop',
+                    shopNameBn: shopNameBn.trim(),
                     shopPhone: shopPhone.trim(),
+                    shopPhoneBn: shopPhoneBn.trim(),
                     shopAddress: shopAddress.trim(),
+                    shopAddressBn: shopAddressBn.trim(),
                     shopLogoData,
                     facebookPageUrl: facebookPageUrl.trim(),
                   });

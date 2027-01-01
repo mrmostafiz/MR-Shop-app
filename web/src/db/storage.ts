@@ -41,8 +41,11 @@ export function createDefaultState(): ShopState {
     readNoticeUuids: [],
     settings: {
       shopName: 'MR Shop Electronics',
+      shopNameBn: '',
       shopPhone: '',
+      shopPhoneBn: '',
       shopAddress: '',
+      shopAddressBn: '',
       shopLogoData: '',
       facebookPageUrl: '',
       invoiceLanguage: 'bn',

@@ -4,8 +4,10 @@ import {
   formatBdt,
   formatDateTime,
   getStrings,
+  localizeDigits,
   localizeInvoiceCustomerName,
   localizePaymentMethod,
+  resolveShopDisplayInfo,
 } from '../i18n/strings';
 import { QrCodeSvg } from './QrCodeSvg';
 import type { LanguageCode, Sale, ShopSettings } from '../types';
@@ -33,6 +35,11 @@ export function InvoiceModal({
     sale.customPaymentMethod,
     invoiceLang
   );
+  const shopDisplay = resolveShopDisplayInfo(settings, invoiceLang);
+  const localizedInvoiceNo = localizeDigits(sale.invoiceNumber, invoiceLang);
+  const localizedCustomerPhone = sale.customerPhone
+    ? localizeDigits(sale.customerPhone, invoiceLang)
+    : '';
   const hasLogo = Boolean(
     settings.shopLogoData && /^data:image\/(png|jpe?g|webp|gif);base64,/i.test(settings.shopLogoData)
   );
@@ -71,7 +78,7 @@ export function InvoiceModal({
     <div className="invoice-modal-backdrop fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
       <div className="invoice-modal-card max-h-[90vh] w-full max-w-xl overflow-y-auto rounded-2xl bg-white p-6 shadow-2xl">
         <div className="no-print mb-4 flex flex-wrap items-center justify-between gap-2 border-b border-gray-200 pb-3">
-          <h3 className="text-lg font-bold text-[#0D2B5C]">{sale.invoiceNumber}</h3>
+          <h3 className="text-lg font-bold text-[#0D2B5C]">{localizedInvoiceNo}</h3>
           <div className="flex items-center gap-2">
             {onChangeInvoiceLanguage && (
               <div className="inline-flex rounded-xl border border-gray-200 bg-gray-50 p-0.5 text-xs font-bold">
@@ -127,7 +134,7 @@ export function InvoiceModal({
                 {hasLogo && (
                   <img
                     src={settings.shopLogoData}
-                    alt={settings.shopName}
+                    alt={shopDisplay.name}
                     className="max-h-[68px] max-w-[68px] rounded-xl object-contain"
                   />
                 )}
@@ -135,14 +142,14 @@ export function InvoiceModal({
 
               <div className="text-center min-w-0">
                 <h2 className="text-xl font-extrabold text-[#0D2B5C] leading-tight break-words">
-                  {settings.shopName}
+                  {shopDisplay.name}
                 </h2>
-                {settings.shopAddress && (
-                  <p className="mt-0.5 text-xs text-gray-600 break-words">{settings.shopAddress}</p>
+                {shopDisplay.address && (
+                  <p className="mt-0.5 text-xs text-gray-600 break-words">{shopDisplay.address}</p>
                 )}
-                {settings.shopPhone && (
+                {shopDisplay.phone && (
                   <p className="text-xs text-gray-600">
-                    {invoiceLang === 'bn' ? 'ফোন' : 'Tel'}: {settings.shopPhone}
+                    {invoiceLang === 'bn' ? 'ফোন' : 'Tel'}: {shopDisplay.phone}
                   </p>
                 )}
               </div>
@@ -178,10 +185,10 @@ export function InvoiceModal({
                 <div className="flex justify-between gap-3 text-xs text-gray-600">
                   <div>
                     <p className="font-semibold text-gray-900">{customerDisplay}</p>
-                    {sale.customerPhone && <p>{sale.customerPhone}</p>}
+                    {localizedCustomerPhone && <p>{localizedCustomerPhone}</p>}
                   </div>
                   <div className="text-right">
-                    <p className="font-mono-num font-semibold text-gray-900">{sale.invoiceNumber}</p>
+                    <p className="font-mono-num font-semibold text-gray-900">{localizedInvoiceNo}</p>
                     <p>{formatDateTime(sale.saleDate, invoiceLang)}</p>
                   </div>
                 </div>
@@ -207,14 +214,19 @@ export function InvoiceModal({
                           )}
                           {(item.returnedQuantity ?? 0) > 0 && (
                             <div className="text-[11px] font-semibold text-red-600">
-                              {invoiceLang === 'bn' ? 'ফেরত' : 'Returned'}: {item.returnedQuantity}
+                              {invoiceLang === 'bn' ? 'ফেরত' : 'Returned'}:{' '}
+                              {localizeDigits(item.returnedQuantity ?? 0, invoiceLang)}
                             </div>
                           )}
                         </td>
-                        <td className="py-2 text-center font-mono-num">{item.quantity}</td>
-                        <td className="py-2 text-right font-mono-num">{formatBdt(item.unitPrice)}</td>
+                        <td className="py-2 text-center font-mono-num">
+                          {localizeDigits(item.quantity, invoiceLang)}
+                        </td>
+                        <td className="py-2 text-right font-mono-num">
+                          {formatBdt(item.unitPrice, invoiceLang)}
+                        </td>
                         <td className="py-2 text-right font-mono-num font-semibold">
-                          {formatBdt(item.lineTotal)}
+                          {formatBdt(item.lineTotal, invoiceLang)}
                         </td>
                       </tr>
                     ))}
@@ -224,30 +236,32 @@ export function InvoiceModal({
                 <div className="space-y-1 border-t border-gray-300 pt-3 text-xs">
                   <div className="flex justify-between">
                     <span className="text-gray-600">{invT.invoiceSubtotalLabel}</span>
-                    <span className="font-mono-num">{formatBdt(sale.subtotal)}</span>
+                    <span className="font-mono-num">{formatBdt(sale.subtotal, invoiceLang)}</span>
                   </div>
                   {sale.discountAmount > 0 && (
                     <div className="flex justify-between text-emerald-700">
                       <span>{invT.invoiceDiscountLabel}</span>
-                      <span className="font-mono-num">-{formatBdt(sale.discountAmount)}</span>
+                      <span className="font-mono-num">
+                        -{formatBdt(sale.discountAmount, invoiceLang)}
+                      </span>
                     </div>
                   )}
                   <div className="flex justify-between text-base font-bold text-[#0D2B5C]">
                     <span>{invT.invoiceGrandTotalLabel}</span>
-                    <span className="font-mono-num">{formatBdt(sale.grandTotal)}</span>
+                    <span className="font-mono-num">{formatBdt(sale.grandTotal, invoiceLang)}</span>
                   </div>
                   <div className="flex justify-between">
                     <span className="text-gray-600">
                       {invT.invoicePaidLabel} ({paymentDisplay})
                     </span>
                     <span className="font-mono-num font-semibold text-emerald-700">
-                      {formatBdt(sale.paidAmount)}
+                      {formatBdt(sale.paidAmount, invoiceLang)}
                     </span>
                   </div>
                   {sale.dueAmount > 0 && (
                     <div className="flex justify-between font-semibold text-amber-700">
                       <span>{invT.invoiceDueLabel}</span>
-                      <span className="font-mono-num">{formatBdt(sale.dueAmount)}</span>
+                      <span className="font-mono-num">{formatBdt(sale.dueAmount, invoiceLang)}</span>
                     </div>
                   )}
                 </div>

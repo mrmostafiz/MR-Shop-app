@@ -18,8 +18,14 @@ import {
   normalizeBarcodeInput,
 } from '../src/utils/barcodeMatch.ts';
 import {
+  formatBdt,
+  formatDateTime,
+  localizeDigits,
   localizeInvoiceCustomerName,
   localizePaymentMethod,
+  resolveShopDisplayInfo,
+  toBanglaDigits,
+  toEnglishDigits,
 } from '../src/i18n/strings.ts';
 import { decideAutoSync, mergeCloudDocsIntoState } from '../src/sync/cloudMerge.ts';
 import {
@@ -666,4 +672,75 @@ test('v1.9.6 resolvePinResetTargetAccount rejects unrelated Gmail and preserves 
   );
 });
 
+test('v1.9.7 bilingual shop info, Bangla digits, currency, date/time, and cloud merge localize cleanly', () => {
+  assert.equal(toBanglaDigits('INV-270101-0024'), 'INV-২৭০১০১-০০২৪');
+  assert.equal(toEnglishDigits('০১৭৭৫৫৬৬৩১১'), '01775566311');
+  assert.equal(localizeDigits(2, 'bn'), '২');
+  assert.equal(localizeDigits(2, 'en'), '2');
 
+  assert.equal(formatBdt(230, 'bn'), '৳২৩০');
+  assert.equal(formatBdt(230, 'en'), '৳230');
+  assert.equal(formatBdt(35.5, 'bn'), '৳৩৫.৫০');
+
+  const pmSampleTs = Date.UTC(2027, 0, 1, 7, 39, 0);
+  const bnDateTime = formatDateTime(pmSampleTs, 'bn');
+  assert.equal(/[0-9]/.test(bnDateTime), false, `Expected no ASCII digits in "${bnDateTime}"`);
+  assert.equal(/(?<![a-z])(a\.?m\.?|p\.?m\.?)(?![a-z])/i.test(bnDateTime), false, `Expected no AM/PM in "${bnDateTime}"`);
+
+  const enDateTime = formatDateTime(pmSampleTs, 'en');
+  assert.equal(/[০-৯]/.test(enDateTime), false, `Expected no Bangla digits in "${enDateTime}"`);
+
+  const shop = {
+    shopName: 'MR Shop Electronics',
+    shopNameBn: 'এমআর শপ ইলেকট্রনিক্স',
+    shopAddress: 'Chowdhury Bazar, Sundarganj, Gaibandha',
+    shopAddressBn: 'চৌধুরী বাজার, সুন্দরগঞ্জ, গাইবান্ধা',
+    shopPhone: '01775566311',
+    shopPhoneBn: '',
+  };
+  const bnInfo = resolveShopDisplayInfo(shop, 'bn');
+  assert.equal(bnInfo.name, 'এমআর শপ ইলেকট্রনিক্স');
+  assert.equal(bnInfo.address, 'চৌধুরী বাজার, সুন্দরগঞ্জ, গাইবান্ধা');
+  assert.equal(bnInfo.phone, '০১৭৭৫৫৬৬৩১১');
+
+  const enInfo = resolveShopDisplayInfo({ ...shop, shopPhoneBn: '০১৭৭৫৫৬৬৩১১' }, 'en');
+  assert.equal(enInfo.name, 'MR Shop Electronics');
+  assert.equal(enInfo.address, 'Chowdhury Bazar, Sundarganj, Gaibandha');
+  assert.equal(enInfo.phone, '01775566311');
+
+  const base = sampleState(pmSampleTs);
+  base.settings.settingsUpdatedAt = 1000;
+  const merged = mergeCloudDocsIntoState(
+    base,
+    [
+      {
+        id: 'shop_profile_settings',
+        data: {
+          entityType: 'SETTINGS',
+          entityUuid: 'shop_profile_settings',
+          operation: 'UPSERT',
+          sourceDevice: 'Android_phone',
+          payloadSummary: JSON.stringify({
+            shopName: 'MR Shop Electronics',
+            shopNameBn: 'এমআর শপ ইলেকট্রনিক্স',
+            shopAddress: 'Gaibandha',
+            shopAddressBn: 'গাইবান্ধা',
+            shopPhone: '01775566311',
+            shopPhoneBn: '০১৭৭৫৫৬৬৩১১',
+            updatedAt: 5000,
+          }),
+        },
+      },
+    ],
+    'uid1'
+  );
+  assert.equal(merged.appliedCount, 1);
+  assert.equal(merged.merged.settings.shopNameBn, 'এমআর শপ ইলেকট্রনিক্স');
+  assert.equal(merged.merged.settings.shopAddressBn, 'গাইবান্ধা');
+  assert.equal(merged.merged.settings.shopPhoneBn, '০১৭৭৫৫৬৬৩১১');
+
+  const backupParsed = parsePlainBackupJson(JSON.stringify({ schemaVersion: 2, data: merged.merged }));
+  assert.equal(backupParsed.settings?.shopNameBn, 'এমআর শপ ইলেকট্রনিক্স');
+  assert.equal(backupParsed.settings?.shopAddressBn, 'গাইবান্ধা');
+  assert.equal(backupParsed.settings?.shopPhoneBn, '০১৭৭৫৫৬৬৩১১');
+});

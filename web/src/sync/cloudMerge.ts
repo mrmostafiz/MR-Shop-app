@@ -479,10 +479,22 @@ export function mergeCloudDocsIntoState(
             typeof payload.shopName === 'string' && payload.shopName.trim()
               ? payload.shopName.trim()
               : nextSettings.shopName,
+          shopNameBn:
+            typeof payload.shopNameBn === 'string'
+              ? payload.shopNameBn.trim()
+              : nextSettings.shopNameBn ?? '',
           shopPhone:
             typeof payload.shopPhone === 'string' ? payload.shopPhone : nextSettings.shopPhone,
+          shopPhoneBn:
+            typeof payload.shopPhoneBn === 'string'
+              ? payload.shopPhoneBn.trim()
+              : nextSettings.shopPhoneBn ?? '',
           shopAddress:
             typeof payload.shopAddress === 'string' ? payload.shopAddress : nextSettings.shopAddress,
+          shopAddressBn:
+            typeof payload.shopAddressBn === 'string'
+              ? payload.shopAddressBn.trim()
+              : nextSettings.shopAddressBn ?? '',
           shopLogoData:
             logoCandidate !== undefined &&
             (logoCandidate === '' || /^data:image\/(png|jpe?g|webp|gif);base64,/i.test(logoCandidate))

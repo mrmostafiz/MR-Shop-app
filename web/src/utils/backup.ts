@@ -189,8 +189,11 @@ export function parsePlainBackupJson(rawText: string): Partial<ShopState> {
                   : '';
             return {
               shopName: typeof s.shopName === 'string' ? s.shopName : 'MR Shop Electronics',
+              shopNameBn: typeof s.shopNameBn === 'string' ? s.shopNameBn : '',
               shopPhone: typeof s.shopPhone === 'string' ? s.shopPhone : '',
+              shopPhoneBn: typeof s.shopPhoneBn === 'string' ? s.shopPhoneBn : '',
               shopAddress: typeof s.shopAddress === 'string' ? s.shopAddress : '',
+              shopAddressBn: typeof s.shopAddressBn === 'string' ? s.shopAddressBn : '',
               shopLogoData: logoRaw,
               facebookPageUrl: sanitizeWebUrl(s.facebookPageUrl),
               invoiceLanguage: s.invoiceLanguage === 'en' ? 'en' : 'bn',

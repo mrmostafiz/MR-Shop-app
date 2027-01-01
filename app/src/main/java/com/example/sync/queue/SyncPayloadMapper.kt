@@ -214,9 +214,12 @@ object SyncPayloadMapper {
     ): String = JSONObject().apply {
         put("uuid", "shop_profile_settings")
         put("shopName", settings.shopName)
+        put("shopNameBn", settings.shopNameBn)
         put("ownerName", settings.ownerName)
         put("shopAddress", settings.shopAddress)
+        put("shopAddressBn", settings.shopAddressBn)
         put("shopPhone", settings.shopPhone)
+        put("shopPhoneBn", settings.shopPhoneBn)
         put("shopEmail", settings.shopEmail)
         val safeLogoRegex = Regex("^data:image/(png|jpe?g|webp|gif);base64,", RegexOption.IGNORE_CASE)
         val fbRaw = settings.facebookPageUrl.trim()

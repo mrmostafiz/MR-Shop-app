@@ -216,8 +216,11 @@ interface AppStrings {
     val profileTitle: String
     val shopProfile: String
     val shopName: String
+    val shopNameBn: String
     val ownerName: String
     val shopAddress: String
+    val shopAddressBn: String
+    val shopPhoneBn: String
     val email: String
     val invoiceFooter: String
     val googleSheetsTitle: String
@@ -670,9 +673,12 @@ object BanglaStrings : AppStrings {
 
     override val profileTitle = "প্রোফাইল ও সেটিংস"
     override val shopProfile = "দোকানের তথ্য"
-    override val shopName = "দোকানের নাম"
+    override val shopName = "দোকানের নাম (English)"
+    override val shopNameBn = "দোকানের নাম (বাংলা)"
     override val ownerName = "মালিকের নাম"
-    override val shopAddress = "দোকানের ঠিকানা"
+    override val shopAddress = "দোকানের ঠিকানা (English)"
+    override val shopAddressBn = "দোকানের ঠিকানা (বাংলা)"
+    override val shopPhoneBn = "ফোন নম্বর (বাংলা)"
     override val email = "ইমেইল"
     override val invoiceFooter = "ইনভয়েস ফুটার নোট"
     override val googleSheetsTitle = "Google Sheets সংযোগ"
@@ -1116,9 +1122,12 @@ object EnglishStrings : AppStrings {
 
     override val profileTitle = "Profile & Settings"
     override val shopProfile = "Shop Profile"
-    override val shopName = "Shop Name"
+    override val shopName = "Shop Name (English)"
+    override val shopNameBn = "Shop Name (Bangla)"
     override val ownerName = "Owner Name"
-    override val shopAddress = "Shop Address"
+    override val shopAddress = "Shop Address (English)"
+    override val shopAddressBn = "Shop Address (Bangla)"
+    override val shopPhoneBn = "Phone Number (Bangla)"
     override val email = "Email"
     override val invoiceFooter = "Invoice Footer Note"
     override val googleSheetsTitle = "Google Sheets Connection"

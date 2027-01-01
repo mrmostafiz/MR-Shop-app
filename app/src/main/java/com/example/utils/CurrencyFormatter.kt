@@ -11,20 +11,48 @@ object CurrencyFormatter {
     private val enSymbols = DecimalFormatSymbols(Locale.US)
     private val decimalFormatTl = ThreadLocal.withInitial { DecimalFormat("#,##0.##", enSymbols) }
     private val twoDecimalFormatTl = ThreadLocal.withInitial { DecimalFormat("#,##0.00", enSymbols) }
+    private val banglaDigits = charArrayOf('০', '১', '২', '৩', '৪', '৫', '৬', '৭', '৮', '৯')
 
-    fun formatBdt(amount: Double, showDecimals: Boolean = false): String {
+    fun toBanglaDigits(input: String): String = buildString(input.length) {
+        for (ch in input) {
+            if (ch in '0'..'9') append(banglaDigits[ch - '0']) else append(ch)
+        }
+    }
+
+    fun toEnglishDigits(input: String): String = buildString(input.length) {
+        for (ch in input) {
+            val idx = banglaDigits.indexOf(ch)
+            if (idx >= 0) append('0' + idx) else append(ch)
+        }
+    }
+
+    fun localizeDigits(input: String, language: AppLanguage): String =
+        if (language == AppLanguage.BANGLA) toBanglaDigits(input) else toEnglishDigits(input)
+
+    fun formatBdt(
+        amount: Double,
+        showDecimals: Boolean = false,
+        language: AppLanguage = AppLanguage.ENGLISH
+    ): String {
         val safe = if (amount.isNaN() || amount.isInfinite()) 0.0 else amount
         val formatter = if (showDecimals || (safe % 1.0 != 0.0)) {
             twoDecimalFormatTl.get()!!
         } else {
             decimalFormatTl.get()!!
         }
-        return "৳ ${formatter.format(safe)}"
+        val formatted = "৳ ${formatter.format(safe)}"
+        return if (language == AppLanguage.BANGLA) toBanglaDigits(formatted) else formatted
     }
 
-    fun formatNumber(value: Int): String = decimalFormatTl.get()!!.format(value)
+    fun formatNumber(value: Int, language: AppLanguage = AppLanguage.ENGLISH): String {
+        val formatted = decimalFormatTl.get()!!.format(value)
+        return if (language == AppLanguage.BANGLA) toBanglaDigits(formatted) else formatted
+    }
 
-    fun formatNumber(value: Double): String = decimalFormatTl.get()!!.format(value)
+    fun formatNumber(value: Double, language: AppLanguage = AppLanguage.ENGLISH): String {
+        val formatted = decimalFormatTl.get()!!.format(value)
+        return if (language == AppLanguage.BANGLA) toBanglaDigits(formatted) else formatted
+    }
 }
 
 object DateTimeUtils {
@@ -38,19 +66,27 @@ object DateTimeUtils {
     private val shortDateEnTl = ThreadLocal.withInitial { SimpleDateFormat("dd/MM", Locale.ENGLISH) }
     private val invoiceTsTl = ThreadLocal.withInitial { SimpleDateFormat("yyMMdd-HHmmss", Locale.US) }
 
+    private fun localizeBengaliDate(raw: String): String =
+        CurrencyFormatter.toBanglaDigits(raw)
+            .replace(Regex("(?<![A-Za-z])a\\.?m\\.?(?![A-Za-z])", RegexOption.IGNORE_CASE), "পূর্বাহ্ণ")
+            .replace(Regex("(?<![A-Za-z])p\\.?m\\.?(?![A-Za-z])", RegexOption.IGNORE_CASE), "অপরাহ্ণ")
+
     fun formatDateTime(timestamp: Long, language: AppLanguage): String {
         val sdf = if (language == AppLanguage.BANGLA) dateTimeBnTl.get()!! else dateTimeEnTl.get()!!
-        return sdf.format(Date(timestamp))
+        val raw = sdf.format(Date(timestamp))
+        return if (language == AppLanguage.BANGLA) localizeBengaliDate(raw) else raw
     }
 
     fun formatDate(timestamp: Long, language: AppLanguage): String {
         val sdf = if (language == AppLanguage.BANGLA) dateBnTl.get()!! else dateEnTl.get()!!
-        return sdf.format(Date(timestamp))
+        val raw = sdf.format(Date(timestamp))
+        return if (language == AppLanguage.BANGLA) CurrencyFormatter.toBanglaDigits(raw) else raw
     }
 
     fun formatTime(timestamp: Long, language: AppLanguage): String {
         val sdf = if (language == AppLanguage.BANGLA) timeBnTl.get()!! else timeEnTl.get()!!
-        return sdf.format(Date(timestamp))
+        val raw = sdf.format(Date(timestamp))
+        return if (language == AppLanguage.BANGLA) localizeBengaliDate(raw) else raw
     }
 
     fun formatShortDate(timestamp: Long): String {

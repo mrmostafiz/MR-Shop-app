@@ -1120,9 +1120,12 @@ export function useShopStore() {
   const buildSettingsSyncPayload = (s: ShopSettings, updatedAt: number) => ({
     uuid: 'shop_profile_settings',
     shopName: s.shopName,
+    shopNameBn: s.shopNameBn ?? '',
     ownerName: s.operatorName,
     shopAddress: s.shopAddress,
+    shopAddressBn: s.shopAddressBn ?? '',
     shopPhone: s.shopPhone,
+    shopPhoneBn: s.shopPhoneBn ?? '',
     shopEmail: '',
     shopLogoData: s.shopLogoData,
     facebookPageUrl: s.facebookPageUrl,
@@ -1134,8 +1137,11 @@ export function useShopStore() {
   const saveShopProfile = useCallback(
     (patch: {
       shopName?: string;
+      shopNameBn?: string;
       shopPhone?: string;
+      shopPhoneBn?: string;
       shopAddress?: string;
+      shopAddressBn?: string;
       shopLogoData?: string;
       facebookPageUrl?: string;
       invoiceLanguage?: LanguageCode;
@@ -1145,8 +1151,11 @@ export function useShopStore() {
         const nextSettings: ShopSettings = {
           ...prev.settings,
           shopName: patch.shopName !== undefined ? patch.shopName.trim() || 'MR Shop' : prev.settings.shopName,
+          shopNameBn: patch.shopNameBn !== undefined ? patch.shopNameBn.trim() : prev.settings.shopNameBn ?? '',
           shopPhone: patch.shopPhone !== undefined ? patch.shopPhone.trim() : prev.settings.shopPhone,
+          shopPhoneBn: patch.shopPhoneBn !== undefined ? patch.shopPhoneBn.trim() : prev.settings.shopPhoneBn ?? '',
           shopAddress: patch.shopAddress !== undefined ? patch.shopAddress.trim() : prev.settings.shopAddress,
+          shopAddressBn: patch.shopAddressBn !== undefined ? patch.shopAddressBn.trim() : prev.settings.shopAddressBn ?? '',
           shopLogoData: patch.shopLogoData !== undefined ? patch.shopLogoData : prev.settings.shopLogoData,
           facebookPageUrl:
             patch.facebookPageUrl !== undefined ? patch.facebookPageUrl.trim() : prev.settings.facebookPageUrl,
@@ -1247,8 +1256,11 @@ export function useShopStore() {
         ? {
             ...prev.settings,
             shopName: incoming.settings.shopName || prev.settings.shopName,
+            shopNameBn: incoming.settings.shopNameBn ?? prev.settings.shopNameBn ?? '',
             shopPhone: incoming.settings.shopPhone ?? prev.settings.shopPhone,
+            shopPhoneBn: incoming.settings.shopPhoneBn ?? prev.settings.shopPhoneBn ?? '',
             shopAddress: incoming.settings.shopAddress ?? prev.settings.shopAddress,
+            shopAddressBn: incoming.settings.shopAddressBn ?? prev.settings.shopAddressBn ?? '',
             shopLogoData: incoming.settings.shopLogoData ?? prev.settings.shopLogoData,
             facebookPageUrl: incoming.settings.facebookPageUrl ?? prev.settings.facebookPageUrl,
             invoiceLanguage: incoming.settings.invoiceLanguage ?? prev.settings.invoiceLanguage,

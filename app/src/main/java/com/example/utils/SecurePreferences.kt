@@ -31,9 +31,12 @@ data class ShopSettingsState(
     val themeMode: ThemeMode = ThemeMode.LIGHT,
     val loggedInUserUuid: String? = null,
     val shopName: String = "MR Shop Electronics",
+    val shopNameBn: String = "",
     val ownerName: String = "Owner",
     val shopAddress: String = "Dhaka, Bangladesh",
+    val shopAddressBn: String = "",
     val shopPhone: String = "+880 1700-000000",
+    val shopPhoneBn: String = "",
     val shopEmail: String = "",
     val shopLogoUri: String = "",
     val facebookPageUrl: String = "",
@@ -88,7 +91,25 @@ data class ShopSettingsState(
     // Notice & Monthly Audit PDF tracking
     val readNoticeUuids: Set<String> = emptySet(),
     val uploadedMonthlyAuditPeriods: Set<String> = emptySet()
-)
+) {
+    fun displayShopName(language: AppLanguage): String = when (language) {
+        AppLanguage.BANGLA -> shopNameBn.trim().ifBlank { shopName.trim() }
+        AppLanguage.ENGLISH -> shopName.trim().ifBlank { shopNameBn.trim() }
+    }
+
+    fun displayShopAddress(language: AppLanguage): String = when (language) {
+        AppLanguage.BANGLA -> shopAddressBn.trim().ifBlank { shopAddress.trim() }
+        AppLanguage.ENGLISH -> shopAddress.trim().ifBlank { shopAddressBn.trim() }
+    }
+
+    fun displayShopPhone(language: AppLanguage): String {
+        val raw = when (language) {
+            AppLanguage.BANGLA -> shopPhoneBn.trim().ifBlank { shopPhone.trim() }
+            AppLanguage.ENGLISH -> shopPhone.trim().ifBlank { shopPhoneBn.trim() }
+        }
+        return if (raw.isBlank()) "" else CurrencyFormatter.localizeDigits(raw, language)
+    }
+}
 
 class SecurePreferences(private val context: Context) {
 
@@ -97,9 +118,12 @@ class SecurePreferences(private val context: Context) {
         val THEME_MODE = stringPreferencesKey("theme_mode")
         val LOGGED_IN_USER_UUID = stringPreferencesKey("logged_in_user_uuid")
         val SHOP_NAME = stringPreferencesKey("shop_name")
+        val SHOP_NAME_BN = stringPreferencesKey("shop_name_bn")
         val OWNER_NAME = stringPreferencesKey("owner_name")
         val SHOP_ADDRESS = stringPreferencesKey("shop_address")
+        val SHOP_ADDRESS_BN = stringPreferencesKey("shop_address_bn")
         val SHOP_PHONE = stringPreferencesKey("shop_phone")
+        val SHOP_PHONE_BN = stringPreferencesKey("shop_phone_bn")
         val SHOP_EMAIL = stringPreferencesKey("shop_email")
         val SHOP_LOGO_URI = stringPreferencesKey("shop_logo_uri")
         val FACEBOOK_PAGE_URL = stringPreferencesKey("facebook_page_url")
@@ -172,9 +196,12 @@ class SecurePreferences(private val context: Context) {
             }.getOrDefault(ThemeMode.LIGHT),
             loggedInUserUuid = prefs[Keys.LOGGED_IN_USER_UUID]?.takeIf { it.isNotBlank() },
             shopName = prefs[Keys.SHOP_NAME] ?: "MR Shop Electronics",
+            shopNameBn = prefs[Keys.SHOP_NAME_BN] ?: "",
             ownerName = prefs[Keys.OWNER_NAME] ?: "Owner",
             shopAddress = prefs[Keys.SHOP_ADDRESS] ?: "Dhaka, Bangladesh",
+            shopAddressBn = prefs[Keys.SHOP_ADDRESS_BN] ?: "",
             shopPhone = prefs[Keys.SHOP_PHONE] ?: "+880 1700-000000",
+            shopPhoneBn = prefs[Keys.SHOP_PHONE_BN] ?: "",
             shopEmail = prefs[Keys.SHOP_EMAIL] ?: "",
             shopLogoUri = prefs[Keys.SHOP_LOGO_URI] ?: "",
             facebookPageUrl = prefs[Keys.FACEBOOK_PAGE_URL] ?: "",
@@ -270,14 +297,20 @@ class SecurePreferences(private val context: Context) {
         shopEmail: String,
         shopLogoUri: String,
         invoiceFooter: String,
-        facebookPageUrl: String = ""
+        facebookPageUrl: String = "",
+        shopNameBn: String = "",
+        shopAddressBn: String = "",
+        shopPhoneBn: String = ""
     ): ShopSettingsState {
         val now = System.currentTimeMillis()
         context.dataStore.edit {
             it[Keys.SHOP_NAME] = shopName
+            it[Keys.SHOP_NAME_BN] = shopNameBn
             it[Keys.OWNER_NAME] = ownerName
             it[Keys.SHOP_ADDRESS] = shopAddress
+            it[Keys.SHOP_ADDRESS_BN] = shopAddressBn
             it[Keys.SHOP_PHONE] = shopPhone
+            it[Keys.SHOP_PHONE_BN] = shopPhoneBn
             it[Keys.SHOP_EMAIL] = shopEmail
             it[Keys.SHOP_LOGO_URI] = shopLogoUri
             it[Keys.FACEBOOK_PAGE_URL] = facebookPageUrl
@@ -297,16 +330,22 @@ class SecurePreferences(private val context: Context) {
         facebookPageUrl: String?,
         invoiceFooter: String?,
         invoiceLanguageCode: String?,
-        updatedAt: Long
+        updatedAt: Long,
+        shopNameBn: String? = null,
+        shopAddressBn: String? = null,
+        shopPhoneBn: String? = null
     ): Boolean {
         var applied = false
         context.dataStore.edit { prefs ->
             val currentUpdated = prefs[Keys.SHOP_PROFILE_UPDATED_AT] ?: 0L
             if (updatedAt > currentUpdated) {
                 if (!shopName.isNullOrBlank()) prefs[Keys.SHOP_NAME] = shopName
+                if (shopNameBn != null) prefs[Keys.SHOP_NAME_BN] = shopNameBn
                 if (ownerName != null) prefs[Keys.OWNER_NAME] = ownerName
                 if (shopAddress != null) prefs[Keys.SHOP_ADDRESS] = shopAddress
+                if (shopAddressBn != null) prefs[Keys.SHOP_ADDRESS_BN] = shopAddressBn
                 if (shopPhone != null) prefs[Keys.SHOP_PHONE] = shopPhone
+                if (shopPhoneBn != null) prefs[Keys.SHOP_PHONE_BN] = shopPhoneBn
                 if (shopEmail != null) prefs[Keys.SHOP_EMAIL] = shopEmail
                 if (shopLogoData != null) prefs[Keys.SHOP_LOGO_URI] = shopLogoData
                 if (facebookPageUrl != null) prefs[Keys.FACEBOOK_PAGE_URL] = facebookPageUrl

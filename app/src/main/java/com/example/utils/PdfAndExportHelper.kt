@@ -162,9 +162,12 @@ object PdfAndExportHelper {
             textSize = 10.5f
         }
         val centerX = pageWidth / 2f
-        canvas.drawText(settings.shopName, centerX, 36f, centerShopPaint)
-        canvas.drawText(settings.shopAddress, centerX, 56f, centerInfoPaint)
-        canvas.drawText("${strings.phoneNumber}: ${settings.shopPhone}", centerX, 74f, centerInfoPaint)
+        val displayShopName = settings.displayShopName(language)
+        val displayShopAddress = settings.displayShopAddress(language)
+        val displayShopPhone = settings.displayShopPhone(language)
+        canvas.drawText(displayShopName, centerX, 36f, centerShopPaint)
+        canvas.drawText(displayShopAddress, centerX, 56f, centerInfoPaint)
+        canvas.drawText("${strings.phoneNumber}: $displayShopPhone", centerX, 74f, centerInfoPaint)
 
         if (qrBitmap != null && !qrBitmap.isRecycled) {
             val qrSize = 62f
@@ -195,7 +198,7 @@ object PdfAndExportHelper {
         // Invoice metadata
         var y = 136f
         canvas.drawText(strings.invoiceTitle, 32f, y, titlePaint)
-        val metaRight = "${strings.invoiceNo}: ${sale.invoiceNumber}"
+        val metaRight = "${strings.invoiceNo}: ${CurrencyFormatter.localizeDigits(sale.invoiceNumber, language)}"
         canvas.drawText(metaRight, 336f, y, boldBodyPaint)
         y += 20f
         val localizedCustomer = localizeInvoiceCustomerName(sale.customerName, language)
@@ -208,7 +211,12 @@ object PdfAndExportHelper {
         )
         y += 16f
         if (sale.customerPhone.isNotBlank()) {
-            canvas.drawText("${strings.phoneNumber}: ${sale.customerPhone}", 32f, y, bodyPaint)
+            canvas.drawText(
+                "${strings.phoneNumber}: ${CurrencyFormatter.localizeDigits(sale.customerPhone, language)}",
+                32f,
+                y,
+                bodyPaint
+            )
         }
         val methodLabel = if (sale.paymentMethod == PaymentMethodType.OTHER.name && sale.customPaymentMethod.isNotBlank()) {
             sale.customPaymentMethod
@@ -240,17 +248,22 @@ object PdfAndExportHelper {
             }
             val clipped = if (displayName.length > 38) displayName.take(36) + ".." else displayName
             canvas.drawText(clipped, 40f, y, bodyPaint)
-            canvas.drawText("${item.quantity}", 295f, y, bodyPaint)
-            canvas.drawText(CurrencyFormatter.formatBdt(item.unitPrice), 345f, y, bodyPaint)
-            canvas.drawText(CurrencyFormatter.formatBdt(item.discount), 420f, y, bodyPaint)
-            canvas.drawText(CurrencyFormatter.formatBdt(item.lineTotal), 495f, y, boldBodyPaint)
+            canvas.drawText(CurrencyFormatter.formatNumber(item.quantity, language), 295f, y, bodyPaint)
+            canvas.drawText(CurrencyFormatter.formatBdt(item.unitPrice, language = language), 345f, y, bodyPaint)
+            canvas.drawText(CurrencyFormatter.formatBdt(item.discount, language = language), 420f, y, bodyPaint)
+            canvas.drawText(CurrencyFormatter.formatBdt(item.lineTotal, language = language), 495f, y, boldBodyPaint)
             y += 18f
             if (item.warrantyPeriod.isNotBlank()) {
                 canvas.drawText("${strings.warrantyPeriod}: ${item.warrantyPeriod}", 48f, y - 3f, mutedPaint)
                 y += 12f
             }
             if (item.returnedQuantity > 0) {
-                canvas.drawText("${strings.returnedLabel}: ${item.returnedQuantity}", 48f, y - 3f, mutedPaint)
+                canvas.drawText(
+                    "${strings.returnedLabel}: ${CurrencyFormatter.formatNumber(item.returnedQuantity, language)}",
+                    48f,
+                    y - 3f,
+                    mutedPaint
+                )
                 y += 12f
             }
             canvas.drawLine(32f, y - 4f, pageWidth - 32f, y - 4f, linePaint)
@@ -260,20 +273,20 @@ object PdfAndExportHelper {
         // Totals Summary Box
         y += 12f
         canvas.drawText("${strings.subtotal}:", 360f, y, bodyPaint)
-        canvas.drawText(CurrencyFormatter.formatBdt(sale.subtotal), 485f, y, bodyPaint)
+        canvas.drawText(CurrencyFormatter.formatBdt(sale.subtotal, language = language), 485f, y, bodyPaint)
         y += 18f
         canvas.drawText("${strings.discount}:", 360f, y, bodyPaint)
-        canvas.drawText(CurrencyFormatter.formatBdt(sale.discountAmount), 485f, y, bodyPaint)
+        canvas.drawText(CurrencyFormatter.formatBdt(sale.discountAmount, language = language), 485f, y, bodyPaint)
         y += 18f
         canvas.drawLine(355f, y - 10f, pageWidth - 32f, y - 10f, linePaint)
         canvas.drawText("${strings.grandTotal}:", 360f, y + 4f, titlePaint)
-        canvas.drawText(CurrencyFormatter.formatBdt(sale.grandTotal), 485f, y + 4f, titlePaint)
+        canvas.drawText(CurrencyFormatter.formatBdt(sale.grandTotal, language = language), 485f, y + 4f, titlePaint)
         y += 22f
         canvas.drawText("${strings.invoicePaidLabel} ($methodLabel):", 360f, y, boldBodyPaint)
-        canvas.drawText(CurrencyFormatter.formatBdt(sale.paidAmount), 485f, y, boldBodyPaint)
+        canvas.drawText(CurrencyFormatter.formatBdt(sale.paidAmount, language = language), 485f, y, boldBodyPaint)
         y += 18f
         canvas.drawText("${strings.dueAmount}:", 360f, y, boldBodyPaint)
-        canvas.drawText(CurrencyFormatter.formatBdt(sale.dueAmount), 485f, y, boldBodyPaint)
+        canvas.drawText(CurrencyFormatter.formatBdt(sale.dueAmount, language = language), 485f, y, boldBodyPaint)
 
         // Footer
         canvas.drawLine(32f, pageHeight - 64f, pageWidth - 32f, pageHeight - 64f, linePaint)

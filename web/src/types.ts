@@ -326,8 +326,11 @@ export type GoogleShopSetupState =
 
 export interface ShopSettings {
   shopName: string;
+  shopNameBn?: string;
   shopPhone: string;
+  shopPhoneBn?: string;
   shopAddress: string;
+  shopAddressBn?: string;
   shopLogoData: string;
   facebookPageUrl: string;
   invoiceLanguage: LanguageCode;

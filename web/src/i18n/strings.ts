@@ -104,8 +104,11 @@ export interface WebStrings {
   decryptAndroidBackup: string;
   shopSettings: string;
   shopName: string;
+  shopNameBn: string;
   shopPhone: string;
+  shopPhoneBn: string;
   shopAddress: string;
+  shopAddressBn: string;
   pinLock: string;
   enablePin: string;
   enterPin: string;
@@ -482,9 +485,12 @@ export const bnStrings: WebStrings = {
   restoreJsonBackup: 'JSON ব্যাকআপ রিস্টোর',
   decryptAndroidBackup: 'Android এনক্রিপ্টেড ব্যাকআপ রিস্টোর (.enc/.json)',
   shopSettings: 'দোকানের তথ্য ও সেটিংস',
-  shopName: 'দোকানের নাম',
-  shopPhone: 'ফোন নম্বর',
-  shopAddress: 'ঠিকানা',
+  shopName: 'দোকানের নাম (English)',
+  shopNameBn: 'দোকানের নাম (বাংলা)',
+  shopPhone: 'ফোন নম্বর (English)',
+  shopPhoneBn: 'ফোন নম্বর (বাংলা)',
+  shopAddress: 'ঠিকানা (English)',
+  shopAddressBn: 'ঠিকানা (বাংলা)',
   pinLock: 'PIN লক নিরাপত্তা',
   enablePin: 'PIN লক সেট/পরিবর্তন',
   enterPin: 'আপনার ৪-৮ ডিজিটের PIN দিন',
@@ -861,9 +867,12 @@ export const enStrings: WebStrings = {
   restoreJsonBackup: 'Restore JSON Backup',
   decryptAndroidBackup: 'Restore Encrypted Android Backup',
   shopSettings: 'Shop Info & Settings',
-  shopName: 'Shop Name',
-  shopPhone: 'Phone Number',
-  shopAddress: 'Address',
+  shopName: 'Shop Name (English)',
+  shopNameBn: 'Shop Name (Bangla)',
+  shopPhone: 'Phone Number (English)',
+  shopPhoneBn: 'Phone Number (Bangla)',
+  shopAddress: 'Address (English)',
+  shopAddressBn: 'Address (Bangla)',
   pinLock: 'PIN Lock Security',
   enablePin: 'Set / Change PIN',
   enterPin: 'Enter 4-8 digit PIN',
@@ -1141,37 +1150,104 @@ export function getStrings(lang: LanguageCode): WebStrings {
   return lang === 'bn' ? bnStrings : enStrings;
 }
 
-export function formatBdt(amount: number): string {
+const BANGLA_DIGITS = ['০', '১', '২', '৩', '৪', '৫', '৬', '৭', '৮', '৯'];
+const EN_DIGITS_MAP: Record<string, string> = {
+  '০': '0',
+  '১': '1',
+  '২': '2',
+  '৩': '3',
+  '৪': '4',
+  '৫': '5',
+  '৬': '6',
+  '৭': '7',
+  '৮': '8',
+  '৯': '9',
+};
+
+export function toBanglaDigits(value: string | number): string {
+  return String(value).replace(/[0-9]/g, (d) => BANGLA_DIGITS[Number(d)] ?? d);
+}
+
+export function toEnglishDigits(value: string | number): string {
+  return String(value).replace(/[০-৯]/g, (d) => EN_DIGITS_MAP[d] ?? d);
+}
+
+export function localizeDigits(value: string | number, lang: LanguageCode): string {
+  return lang === 'bn' ? toBanglaDigits(value) : toEnglishDigits(value);
+}
+
+export function resolveShopDisplayInfo(
+  settings: {
+    shopName: string;
+    shopNameBn?: string;
+    shopAddress: string;
+    shopAddressBn?: string;
+    shopPhone: string;
+    shopPhoneBn?: string;
+  },
+  lang: LanguageCode
+): { name: string; address: string; phone: string } {
+  if (lang === 'bn') {
+    const rawName = (settings.shopNameBn ?? '').trim() || settings.shopName.trim();
+    const rawAddr = (settings.shopAddressBn ?? '').trim() || settings.shopAddress.trim();
+    const rawPhone = (settings.shopPhoneBn ?? '').trim() || settings.shopPhone.trim();
+    return {
+      name: rawName,
+      address: rawAddr,
+      phone: rawPhone ? toBanglaDigits(rawPhone) : '',
+    };
+  }
+  const rawName = settings.shopName.trim() || (settings.shopNameBn ?? '').trim();
+  const rawAddr = settings.shopAddress.trim() || (settings.shopAddressBn ?? '').trim();
+  const rawPhone = settings.shopPhone.trim() || (settings.shopPhoneBn ?? '').trim();
+  return {
+    name: rawName,
+    address: rawAddr,
+    phone: rawPhone ? toEnglishDigits(rawPhone) : '',
+  };
+}
+
+export function formatBdt(amount: number, lang: LanguageCode = 'en'): string {
   const safe = Number.isFinite(amount) ? amount : 0;
-  return `৳${safe.toLocaleString('en-BD', {
+  const formatted = `৳${safe.toLocaleString('en-BD', {
     minimumFractionDigits: safe % 1 === 0 ? 0 : 2,
     maximumFractionDigits: 2,
   })}`;
+  return lang === 'bn' ? toBanglaDigits(formatted) : formatted;
+}
+
+function localizeBengaliMeridiem(text: string): string {
+  return toBanglaDigits(text)
+    .replace(/(?<![a-z])a\.?m\.?(?![a-z])/gi, 'পূর্বাহ্ণ')
+    .replace(/(?<![a-z])p\.?m\.?(?![a-z])/gi, 'অপরাহ্ণ');
 }
 
 export function formatDate(ts: number, lang: LanguageCode): string {
-  return new Date(ts).toLocaleDateString(lang === 'bn' ? 'bn-BD' : 'en-GB', {
+  const raw = new Date(ts).toLocaleDateString(lang === 'bn' ? 'bn-BD' : 'en-GB', {
     day: '2-digit',
     month: 'short',
     year: 'numeric',
   });
+  return lang === 'bn' ? toBanglaDigits(raw) : raw;
 }
 
 export function formatTime(ts: number, lang: LanguageCode): string {
-  return new Date(ts).toLocaleTimeString(lang === 'bn' ? 'bn-BD' : 'en-US', {
+  const raw = new Date(ts).toLocaleTimeString(lang === 'bn' ? 'bn-BD' : 'en-US', {
     hour: '2-digit',
     minute: '2-digit',
   });
+  return lang === 'bn' ? localizeBengaliMeridiem(raw) : raw;
 }
 
 export function formatDateTime(ts: number, lang: LanguageCode): string {
-  return new Date(ts).toLocaleString(lang === 'bn' ? 'bn-BD' : 'en-GB', {
+  const raw = new Date(ts).toLocaleString(lang === 'bn' ? 'bn-BD' : 'en-GB', {
     day: '2-digit',
     month: 'short',
     year: 'numeric',
     hour: '2-digit',
     minute: '2-digit',
   });
+  return lang === 'bn' ? localizeBengaliMeridiem(raw) : raw;
 }
 
 export function localizeInvoiceCustomerName(rawName: string, lang: LanguageCode): string {

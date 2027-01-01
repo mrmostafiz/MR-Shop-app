@@ -957,9 +957,12 @@ fun ProfileSettingsScreen(
 
     if (showShopProfileDialog) {
         var shopName by remember { mutableStateOf(settings.shopName) }
+        var shopNameBn by remember { mutableStateOf(settings.shopNameBn) }
         var ownerName by remember { mutableStateOf(settings.ownerName) }
         var address by remember { mutableStateOf(settings.shopAddress) }
+        var addressBn by remember { mutableStateOf(settings.shopAddressBn) }
         var phone by remember { mutableStateOf(settings.shopPhone) }
+        var phoneBn by remember { mutableStateOf(settings.shopPhoneBn) }
         var email by remember { mutableStateOf(settings.shopEmail) }
         var logoUri by remember { mutableStateOf(settings.shopLogoUri) }
         var facebookPageUrl by remember { mutableStateOf(settings.facebookPageUrl) }
@@ -1055,9 +1058,12 @@ fun ProfileSettingsScreen(
                         }
                     }
                     OutlinedTextField(value = shopName, onValueChange = { shopName = it }, label = { Text(strings.shopName) }, singleLine = true)
+                    OutlinedTextField(value = shopNameBn, onValueChange = { shopNameBn = it }, label = { Text(strings.shopNameBn) }, singleLine = true)
                     OutlinedTextField(value = ownerName, onValueChange = { ownerName = it }, label = { Text(strings.ownerName) }, singleLine = true)
                     OutlinedTextField(value = address, onValueChange = { address = it }, label = { Text(strings.shopAddress) }, singleLine = true)
-                    OutlinedTextField(value = phone, onValueChange = { phone = it }, label = { Text(strings.phoneNumber) }, singleLine = true)
+                    OutlinedTextField(value = addressBn, onValueChange = { addressBn = it }, label = { Text(strings.shopAddressBn) }, singleLine = true)
+                    OutlinedTextField(value = phone, onValueChange = { phone = it }, label = { Text("${strings.phoneNumber} (English)") }, singleLine = true)
+                    OutlinedTextField(value = phoneBn, onValueChange = { phoneBn = it }, label = { Text(strings.shopPhoneBn) }, singleLine = true)
                     OutlinedTextField(value = email, onValueChange = { email = it }, label = { Text(strings.email) }, singleLine = true)
                     OutlinedTextField(
                         value = facebookPageUrl,
@@ -1082,9 +1088,12 @@ fun ProfileSettingsScreen(
                         repository.saveShopProfileAndEnqueueSync(
                             actor = user,
                             shopName = shopName,
+                            shopNameBn = shopNameBn,
                             ownerName = ownerName,
                             shopAddress = address,
+                            shopAddressBn = addressBn,
                             shopPhone = phone,
+                            shopPhoneBn = phoneBn,
                             shopEmail = email,
                             shopLogoUri = logoUri,
                             facebookPageUrl = facebookPageUrl,

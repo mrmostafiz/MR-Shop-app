@@ -2211,13 +2211,19 @@ class ShopRepository(
         shopEmail: String,
         shopLogoUri: String,
         facebookPageUrl: String,
-        invoiceFooter: String
+        invoiceFooter: String,
+        shopNameBn: String = "",
+        shopAddressBn: String = "",
+        shopPhoneBn: String = ""
     ) {
         val updated = prefs.updateShopProfile(
             shopName = shopName.trim(),
+            shopNameBn = shopNameBn.trim(),
             ownerName = ownerName.trim(),
             shopAddress = shopAddress.trim(),
+            shopAddressBn = shopAddressBn.trim(),
             shopPhone = shopPhone.trim(),
+            shopPhoneBn = shopPhoneBn.trim(),
             shopEmail = shopEmail.trim(),
             shopLogoUri = shopLogoUri.trim(),
             invoiceFooter = invoiceFooter.trim(),

@@ -1210,13 +1210,17 @@ fun InvoicePreviewDialog(
                     Spacer(modifier = Modifier.width(8.dp))
                     Column {
                         Text(
-                            settings.shopName,
+                            settings.displayShopName(invoiceLang),
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
-                        Text(sale.invoiceNumber, style = MaterialTheme.typography.labelSmall, color = PrimaryBlue)
+                        Text(
+                            CurrencyFormatter.localizeDigits(sale.invoiceNumber, invoiceLang),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = PrimaryBlue
+                        )
                     }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -1275,7 +1279,7 @@ fun InvoicePreviewDialog(
                             if (logoBitmapHeader != null) {
                                 Image(
                                     bitmap = logoBitmapHeader.asImageBitmap(),
-                                    contentDescription = settings.shopName,
+                                    contentDescription = settings.displayShopName(invoiceLang),
                                     contentScale = ContentScale.Fit,
                                     modifier = Modifier
                                         .size(50.dp)
@@ -1292,24 +1296,27 @@ fun InvoicePreviewDialog(
                                 },
                                 modifier = Modifier.weight(1f)
                             ) {
+                                val displayName = settings.displayShopName(invoiceLang)
+                                val displayAddress = settings.displayShopAddress(invoiceLang)
+                                val displayPhone = settings.displayShopPhone(invoiceLang)
                                 Text(
-                                    settings.shopName,
+                                    displayName,
                                     style = MaterialTheme.typography.titleSmall,
                                     fontWeight = FontWeight.ExtraBold,
                                     color = NavyInk,
                                     textAlign = if (logoBitmapHeader != null || qrBitmapHeader != null) TextAlign.Center else TextAlign.Start
                                 )
-                                if (settings.shopAddress.isNotBlank()) {
+                                if (displayAddress.isNotBlank()) {
                                     Text(
-                                        settings.shopAddress,
+                                        displayAddress,
                                         style = MaterialTheme.typography.labelSmall,
                                         color = NavyInk,
                                         textAlign = if (logoBitmapHeader != null || qrBitmapHeader != null) TextAlign.Center else TextAlign.Start
                                     )
                                 }
-                                if (settings.shopPhone.isNotBlank()) {
+                                if (displayPhone.isNotBlank()) {
                                     Text(
-                                        "${invStrings.phoneNumber}: ${settings.shopPhone}",
+                                        "${invStrings.phoneNumber}: $displayPhone",
                                         style = MaterialTheme.typography.labelSmall,
                                         color = NavyInk,
                                         textAlign = if (logoBitmapHeader != null || qrBitmapHeader != null) TextAlign.Center else TextAlign.Start
@@ -1376,16 +1383,24 @@ fun InvoicePreviewDialog(
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(item.productName, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Bold)
                                     Text(
-                                        "${item.quantity} x ${CurrencyFormatter.formatBdt(item.unitPrice)}" +
+                                        "${CurrencyFormatter.formatNumber(item.quantity, invoiceLang)} x ${CurrencyFormatter.formatBdt(item.unitPrice, language = invoiceLang)}" +
                                             if (item.warrantyPeriod.isNotBlank()) " • ${item.warrantyPeriod}" else "",
                                         style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                     if (item.returnedQuantity > 0) {
-                                        Text("${invStrings.returnedLabel}: ${item.returnedQuantity}", style = MaterialTheme.typography.labelSmall, color = ExpenseCoral)
+                                        Text(
+                                            "${invStrings.returnedLabel}: ${CurrencyFormatter.formatNumber(item.returnedQuantity, invoiceLang)}",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = ExpenseCoral
+                                        )
                                     }
                                 }
-                                Text(CurrencyFormatter.formatBdt(item.lineTotal), style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Bold)
+                                Text(
+                                    CurrencyFormatter.formatBdt(item.lineTotal, language = invoiceLang),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    fontWeight = FontWeight.Bold
+                                )
                                 if (canProcessReturn && item.quantity > item.returnedQuantity) {
                                     IconButton(onClick = { onReturnItem(item) }, modifier = Modifier.size(32.dp)) {
                                         Icon(Icons.Default.Replay, contentDescription = strings.returnItems, modifier = Modifier.size(16.dp))
@@ -1395,11 +1410,11 @@ fun InvoicePreviewDialog(
                             HorizontalDivider()
                         }
 
-                        SummaryLine(invStrings.subtotal, CurrencyFormatter.formatBdt(sale.subtotal))
-                        SummaryLine(invStrings.discount, CurrencyFormatter.formatBdt(sale.discountAmount))
-                        SummaryLine(invStrings.grandTotal, CurrencyFormatter.formatBdt(sale.grandTotal), bold = true, color = PrimaryBlue)
-                        SummaryLine(invStrings.invoicePaidLabel, CurrencyFormatter.formatBdt(sale.paidAmount), color = ProfitEmerald)
-                        SummaryLine(invStrings.dueAmount, CurrencyFormatter.formatBdt(sale.dueAmount), color = DueAmber)
+                        SummaryLine(invStrings.subtotal, CurrencyFormatter.formatBdt(sale.subtotal, language = invoiceLang))
+                        SummaryLine(invStrings.discount, CurrencyFormatter.formatBdt(sale.discountAmount, language = invoiceLang))
+                        SummaryLine(invStrings.grandTotal, CurrencyFormatter.formatBdt(sale.grandTotal, language = invoiceLang), bold = true, color = PrimaryBlue)
+                        SummaryLine(invStrings.invoicePaidLabel, CurrencyFormatter.formatBdt(sale.paidAmount, language = invoiceLang), color = ProfitEmerald)
+                        SummaryLine(invStrings.dueAmount, CurrencyFormatter.formatBdt(sale.dueAmount, language = invoiceLang), color = DueAmber)
 
                         val rawFooter = settings.invoiceFooter.trim()
                         val localizedFooter = if (

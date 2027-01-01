@@ -1203,9 +1203,12 @@ class FirebaseSyncRepository(
             val targetPrefs = prefsOverride ?: prefs
             val applied = targetPrefs.applySyncedShopProfile(
                 shopName = if (obj.has("shopName")) obj.optString("shopName") else null,
+                shopNameBn = if (obj.has("shopNameBn")) obj.optString("shopNameBn") else null,
                 ownerName = if (obj.has("ownerName")) obj.optString("ownerName") else null,
                 shopAddress = if (obj.has("shopAddress")) obj.optString("shopAddress") else null,
+                shopAddressBn = if (obj.has("shopAddressBn")) obj.optString("shopAddressBn") else null,
                 shopPhone = if (obj.has("shopPhone")) obj.optString("shopPhone") else null,
+                shopPhoneBn = if (obj.has("shopPhoneBn")) obj.optString("shopPhoneBn") else null,
                 shopEmail = if (obj.has("shopEmail")) obj.optString("shopEmail") else null,
                 shopLogoData = when {
                     obj.has("shopLogoData") -> obj.optString("shopLogoData")

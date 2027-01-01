@@ -31,6 +31,7 @@ import com.example.ui.sales.CartAddResult
 import com.example.ui.sales.PosViewModel
 import com.example.utils.AppLanguage
 import com.example.utils.BackupHelper
+import com.example.utils.CurrencyFormatter
 import com.example.utils.DateTimeUtils
 import com.example.utils.ImageCompressionHelper
 import com.example.utils.PasswordHasher
@@ -840,4 +841,64 @@ class TallyKhataAndAiTest {
         assertTrue(pinLoginByGmail is AuthResult.Success)
         assertEquals(admin.uuid, (pinLoginByGmail as AuthResult.Success).user.uuid)
     }
+
+    @Test
+    fun `v1_9_7 bilingual shop info, Bangla digits, currency, date-time, and cloud sync localize properly`() = runTest {
+        assertEquals("INV-২৭০১০১-০০২৪", CurrencyFormatter.localizeDigits("INV-270101-0024", AppLanguage.BANGLA))
+        assertEquals("01775566311", CurrencyFormatter.localizeDigits("০১৭৭৫৫৬৬৩১১", AppLanguage.ENGLISH))
+        assertEquals("২", CurrencyFormatter.formatNumber(2, AppLanguage.BANGLA))
+        assertEquals("2", CurrencyFormatter.formatNumber(2, AppLanguage.ENGLISH))
+        assertEquals("৳ ২৩০", CurrencyFormatter.formatBdt(230.0, language = AppLanguage.BANGLA))
+        assertEquals("৳ 230", CurrencyFormatter.formatBdt(230.0, language = AppLanguage.ENGLISH))
+
+        val ts = 1_798_789_140_000L // 2027-01-01 PM in UTC+6
+        val bnDt = DateTimeUtils.formatDateTime(ts, AppLanguage.BANGLA)
+        assertTrue("Expected no ASCII digits in $bnDt", bnDt.none { it in '0'..'9' })
+        assertTrue("Expected no AM/PM in $bnDt", !Regex("(?<![A-Za-z])(a\\.?m\\.?|p\\.?m\\.?)(?![A-Za-z])", RegexOption.IGNORE_CASE).containsMatchIn(bnDt))
+
+        val enDt = DateTimeUtils.formatDateTime(ts, AppLanguage.ENGLISH)
+        assertTrue("Expected no Bangla digits in $enDt", enDt.none { it in '০'..'৯' })
+
+        val state = ShopSettingsState(
+            shopName = "MR Shop Electronics",
+            shopNameBn = "এমআর শপ ইলেকট্রনিক্স",
+            shopAddress = "Chowdhury Bazar, Sundarganj, Gaibandha",
+            shopAddressBn = "চৌধুরী বাজার, সুন্দরগঞ্জ, গাইবান্ধা",
+            shopPhone = "01775566311",
+            shopPhoneBn = "",
+            shopProfileUpdatedAt = 12_000L
+        )
+        assertEquals("এমআর শপ ইলেকট্রনিক্স", state.displayShopName(AppLanguage.BANGLA))
+        assertEquals("চৌধুরী বাজার, সুন্দরগঞ্জ, গাইবান্ধা", state.displayShopAddress(AppLanguage.BANGLA))
+        assertEquals("০১৭৭৫৫৬৬৩১১", state.displayShopPhone(AppLanguage.BANGLA))
+        assertEquals("MR Shop Electronics", state.displayShopName(AppLanguage.ENGLISH))
+        assertEquals("01775566311", state.displayShopPhone(AppLanguage.ENGLISH))
+
+        val json = SyncPayloadMapper.shopSettingsToJson(
+            state.copy(shopPhoneBn = "০১৭৭৫৫৬৬৩১১"),
+            updatedAt = 12_000L
+        )
+        val cloudRecord = ShopRecordCloud(
+            id = "shop_profile_settings",
+            entityType = "SETTINGS",
+            entityUuid = "shop_profile_settings",
+            operation = "UPSERT",
+            payloadSummary = json,
+            sourceDevice = "Web_browser",
+            updatedAt = Date(12_000L)
+        )
+        val merged = firebaseRepo.mergeCloudRecordsIntoDb(
+            db = db,
+            rawRecords = listOf(cloudRecord),
+            uidFallback = "uid1",
+            selfDeviceId = "Android_self",
+            prefsOverride = prefs
+        )
+        assertEquals(1, merged)
+        val synced = prefs.getSnapshot()
+        assertEquals("এমআর শপ ইলেকট্রনিক্স", synced.shopNameBn)
+        assertEquals("চৌধুরী বাজার, সুন্দরগঞ্জ, গাইবান্ধা", synced.shopAddressBn)
+        assertEquals("০১৭৭৫৫৬৬৩১১", synced.shopPhoneBn)
+    }
 }
+
