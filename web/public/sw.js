@@ -1,5 +1,6 @@
-const CACHE_NAME = 'mr-shop-shell-v1.9.12';
+const CACHE_NAME = 'mr-shop-shell-v1.9.12-r2';
 const SHELL_ASSETS = ['/', '/index.html', '/icon.svg', '/manifest.webmanifest'];
+const NETWORK_FIRST_PATHS = new Set(['/', '/index.html', '/manifest.webmanifest']);
 
 self.addEventListener('install', (event) => {
   self.skipWaiting();
@@ -21,21 +22,31 @@ self.addEventListener('activate', (event) => {
   );
 });
 
+self.addEventListener('message', (event) => {
+  if (event.data && event.data.type === 'SKIP_WAITING') {
+    self.skipWaiting();
+  }
+});
+
 self.addEventListener('fetch', (event) => {
   const req = event.request;
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
+  if (url.pathname === '/sw.js') return;
 
-  if (req.mode === 'navigate') {
+  if (req.mode === 'navigate' || NETWORK_FIRST_PATHS.has(url.pathname)) {
+    const cacheKey = req.mode === 'navigate' ? '/index.html' : req;
     event.respondWith(
-      fetch(req)
+      fetch(req, { cache: 'no-cache' })
         .then((res) => {
-          const clone = res.clone();
-          caches.open(CACHE_NAME).then((cache) => cache.put('/index.html', clone)).catch(() => undefined);
+          if (res && res.status === 200) {
+            const clone = res.clone();
+            caches.open(CACHE_NAME).then((cache) => cache.put(cacheKey, clone)).catch(() => undefined);
+          }
           return res;
         })
-        .catch(() => caches.match('/index.html'))
+        .catch(() => caches.match(cacheKey))
     );
     return;
   }
@@ -58,15 +69,14 @@ self.addEventListener('fetch', (event) => {
   }
 
   event.respondWith(
-    caches.match(req).then((cached) => {
-      if (cached) return cached;
-      return fetch(req).then((res) => {
+    fetch(req)
+      .then((res) => {
         if (res && res.status === 200) {
           const clone = res.clone();
           caches.open(CACHE_NAME).then((cache) => cache.put(req, clone)).catch(() => undefined);
         }
         return res;
-      });
-    })
+      })
+      .catch(() => caches.match(req))
   );
 });

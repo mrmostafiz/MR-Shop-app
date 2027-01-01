@@ -27,7 +27,48 @@ if (!desktopAuthState) {
 
 if ('serviceWorker' in navigator && !desktopAuthState) {
   window.addEventListener('load', () => {
-    navigator.serviceWorker.register('/sw.js').catch(() => undefined);
+    const hadController = Boolean(navigator.serviceWorker.controller);
+    let refreshing = false;
+    let lastUpdateCheck = 0;
+
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (!hadController || refreshing) return;
+      refreshing = true;
+      window.location.reload();
+    });
+
+    navigator.serviceWorker
+      .register('/sw.js', { updateViaCache: 'none' })
+      .then((reg) => {
+        const triggerUpdate = () => {
+          const now = Date.now();
+          if (now - lastUpdateCheck < 30_000) return;
+          lastUpdateCheck = now;
+          reg.update().catch(() => undefined);
+        };
+
+        if (reg.waiting) {
+          reg.waiting.postMessage({ type: 'SKIP_WAITING' });
+        }
+
+        reg.addEventListener('updatefound', () => {
+          const next = reg.installing;
+          if (!next) return;
+          next.addEventListener('statechange', () => {
+            if (next.state === 'installed' && navigator.serviceWorker.controller) {
+              next.postMessage({ type: 'SKIP_WAITING' });
+            }
+          });
+        });
+
+        triggerUpdate();
+        document.addEventListener('visibilitychange', () => {
+          if (document.visibilityState === 'visible') {
+            triggerUpdate();
+          }
+        });
+      })
+      .catch(() => undefined);
   });
 }
 

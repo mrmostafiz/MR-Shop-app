@@ -36,6 +36,7 @@ import { getStrings } from './i18n/strings';
 import { DashboardPage } from './pages/DashboardPage';
 import { PosPage } from './pages/PosPage';
 import { useShopStore } from './state/useShopStore';
+import { getWebAppVersion } from './sync/cloudAccessHelpers';
 import type { NavTab } from './types';
 
 const ProductsPage = lazy(() =>
@@ -428,6 +429,9 @@ export function App() {
               onOpenModal={() => setAiModalOpen(true)}
               onCloseModal={() => setAiModalOpen(false)}
             />
+            <p className="px-2 text-center font-mono-num text-[11px] font-semibold text-gray-400">
+              v{getWebAppVersion()}
+            </p>
           </div>
         </aside>
 
