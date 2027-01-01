@@ -16,8 +16,8 @@ android {
     applicationId = "com.aistudio.mrshop.kxrmpq"
     minSdk = 26
     targetSdk = 36
-    versionCode = 21
-    versionName = "1.9.10"
+    versionCode = 22
+    versionName = "1.9.11"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
